@@ -1,5 +1,5 @@
 import { html } from 'hono/html'
-import { assetPath } from './assets.ts'
+import { assetPath, installPath } from './assets.ts'
 import { formatDay, isDay } from './assets/dates.js'
 import { describeResults, describeUnanswered } from './assets/results.js'
 import { isAnswered, namesBehind, SHOWN_FIELD, shownOptions, type Option, type OptionDraft, type Poll, type PollDraft, type PollOption, type PollProblems, type PollSummary } from './polls.ts'
@@ -7,8 +7,19 @@ import { answerField, answersByOption, CHANGE_FIELD, type Answer, type Vote, typ
 
 type Html = ReturnType<typeof html>
 
-/** The title is always just "Whenly", because chat previews read it. */
+type PageParts = {
+  /** Friends are never asked to install Whenly, so their pages don't mention that it can be. */
+  isInstallable: boolean
+  scripts?: string[]
+}
+
+/** A page that only the Organizer needs. */
 function page(body: Html, ...scripts: string[]): Html {
+  return layout(body, { isInstallable: true, scripts })
+}
+
+/** The title is always just "Whenly", because chat previews read it. */
+function layout(body: Html, { isInstallable, scripts = [] }: PageParts): Html {
   return html`<!doctype html>
 <html lang="en">
 <head>
@@ -19,6 +30,7 @@ function page(body: Html, ...scripts: string[]): Html {
 <meta property="og:title" content="Whenly">
 <title>Whenly</title>
 <link rel="icon" href="${assetPath('icon.svg')}">
+${isInstallable ? installation() : ''}
 <link rel="preload" href="${assetPath('familjen-grotesk-latin.woff2')}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${assetPath('style.css')}">
 ${scripts.map((script) => html`<script type="module" src="${assetPath(script)}"></script>`)}
@@ -29,6 +41,36 @@ ${body}
 </main>
 </body>
 </html>`
+}
+
+/**
+ * The iPhones with a home screen app, as width, height and pixels per point. They launch with a
+ * white screen unless a picture has exactly the size of theirs: src/install/startup-*.png.
+ */
+const IPHONE_SCREENS = [
+  [320, 568, 2],
+  [375, 667, 2],
+  [375, 812, 3],
+  [390, 844, 3],
+  [393, 852, 3],
+  [402, 874, 3],
+  [414, 736, 3],
+  [414, 896, 2],
+  [414, 896, 3],
+  [420, 912, 3],
+  [428, 926, 3],
+  [430, 932, 3],
+  [440, 956, 3],
+] as const
+
+/** What phones need to install Whenly. iPhones don't take their icon, launch screen and status bar from the manifest. */
+function installation(): Html {
+  return html`<link rel="manifest" href="${installPath('manifest.webmanifest')}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="${installPath('apple-touch-icon.png')}">
+${IPHONE_SCREENS.map(([width, height, ratio]) => html`<link rel="apple-touch-startup-image" media="(device-width: ${width}px) and (device-height: ${height}px) and (-webkit-device-pixel-ratio: ${ratio}) and (orientation: portrait)" href="${installPath(`startup-${width * ratio}x${height * ratio}.png`)}">
+`)}`
 }
 
 export function signInPage(problem?: string): Html {
@@ -77,6 +119,7 @@ ${textFields(draft, problems)}
 ${optionsEditor(draft, currentYear, problems)}
 <button class="primary">Create poll</button>
 </form>
+<p><a class="secondary" href="/">Go back without creating</a></p>
 ${blankOption(currentYear)}`,
     'poll-form.js',
   )
@@ -259,8 +302,9 @@ type VoteForm = Viewer & {
 export function pollPage(poll: Poll, currentYear: number, { isOrganizer, ownVote, draft = ownVote ?? EMPTY_VOTE, problems }: VoteForm): Html {
   // Someone who hasn't voted yet only hears about missing Answers after trying to save.
   const unanswered = problems?.isIncomplete || ownVote ? describeUnanswered(poll.options.map(({ id }) => draft.answers.has(id))) : []
-  return page(
-    html`${pollIntroduction(poll, currentYear)}
+  return layout(
+    html`${isOrganizer ? BACK_TO_POLLS : ''}
+${pollIntroduction(poll, currentYear)}
 ${ownVote && !problems ? savedNotice(ownVote, unanswered.filter(Boolean).length) : ''}
 ${generalProblem(problems?.haveOptionsChanged ? `The options changed while you were voting, so your ${ownVote ? 'changes aren’t' : 'vote isn’t'} saved yet.` : undefined)}
 <form method="post" action="/polls/${poll.id}" id="vote" novalidate>
@@ -274,8 +318,7 @@ ${generalProblem(problems?.general)}
 <button class="primary">${ownVote ? 'Save changes' : 'Save vote'}</button>
 </form>
 ${isOrganizer ? managePoll(poll) : ''}`,
-    'vote.js',
-    ...managePollScripts(isOrganizer),
+    { isInstallable: isOrganizer, scripts: ['vote.js', ...managePollScripts(isOrganizer)] },
   )
 }
 
@@ -293,15 +336,19 @@ type Results = Viewer & {
 
 /** The Poll without its form, for a browser that can't vote in it. */
 export function resultsPage(poll: Poll, currentYear: number, { isOrganizer, notice, problem }: Results): Html {
-  return page(
-    html`${pollIntroduction(poll, currentYear)}
+  return layout(
+    html`${isOrganizer ? BACK_TO_POLLS : ''}
+${pollIntroduction(poll, currentYear)}
 ${notice ? html`<p class="notice" role="status">${notice}</p>` : ''}
 ${generalProblem(problem)}
 ${optionBands(poll, currentYear)}
 ${isOrganizer ? managePoll(poll) : ''}`,
-    ...managePollScripts(isOrganizer),
+    { isInstallable: isOrganizer, scripts: managePollScripts(isOrganizer) },
   )
 }
+
+/** The installed app has no back button of its own. */
+const BACK_TO_POLLS = html`<nav class="back"><a href="/">Your polls</a></nav>`
 
 /** What only the Organizer can do with the Poll. */
 function managePoll(poll: Poll): Html {
@@ -437,7 +484,8 @@ export function signedOutPage(change: string): Html {
 }
 
 export function messagePage(heading: string, advice: string): Html {
-  return page(html`<h1>${heading}</h1>
+  const body = html`<h1>${heading}</h1>
 <p class="lede">${advice}</p>
-<p><a href="/">Go to the front page</a></p>`)
+<p><a href="/">Go to the front page</a></p>`
+  return layout(body, { isInstallable: false })
 }
