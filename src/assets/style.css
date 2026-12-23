@@ -27,6 +27,7 @@
   --band: #1d2e23;
   --raised: #293e30;
   --line: #3d5344;
+  --outline: #6a8070;
   --fill: #22412b;
   --leading-fill: #2b5b35;
   --ink: #e6efe2;
@@ -118,7 +119,7 @@ textarea {
   width: 100%;
   min-height: 3.125rem;
   padding: 0.75rem 0.875rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--outline);
   border-radius: var(--radius);
   background: var(--ground);
   color: inherit;
