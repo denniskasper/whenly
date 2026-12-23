@@ -380,6 +380,9 @@ fieldset input:focus-visible + span {
 .final .note {
   margin-top: 0.25rem;
 }
+.final .secondary {
+  margin-top: 1rem;
+}
 h1 + .problem,
 .final + .problem {
   margin-top: 1rem;

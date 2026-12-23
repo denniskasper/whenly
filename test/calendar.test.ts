@@ -1,0 +1,183 @@
+import assert from 'node:assert/strict'
+import { describe, it, type TestContext } from 'node:test'
+import { Browser, calendarLinkOn, SECOND, startApp, startPoll, textOf, type OptionEntry } from './helpers.ts'
+
+type Property = [name: string, value: string]
+
+/** Reads a calendar file like RFC 5545 says, and checks the rules that every line has to follow. */
+function readCalendar(file: string): Property[] {
+  assert.ok(file.endsWith('\r\n'))
+  const lines = file.slice(0, -2).split('\r\n')
+  for (const line of lines) {
+    assert.ok(Buffer.byteLength(line) <= 75, `at most 75 bytes: ${line}`)
+    // A tab is the only control character that a line may contain.
+    assert.doesNotMatch(line, /(?!\t)\p{Cc}/u)
+    assert.ok(line.isWellFormed() && !line.includes('\ufffd'), `whole characters: ${line}`)
+  }
+  return lines
+    .join('\r\n')
+    .replaceAll('\r\n ', '')
+    .split('\r\n')
+    .map((line) => {
+      const separator = line.indexOf(':')
+      assert.ok(separator > 0, line)
+      return [line.slice(0, separator), line.slice(separator + 1)]
+    })
+}
+
+/** Reads a text value back, which also has to have every special character escaped. */
+function readText(value: string): string {
+  assert.match(value, /^(?:[^\\;,]|\\[\\;,n])*$/)
+  return value.replace(/\\(.)/g, (_, character: string) => (character === 'n' ? '\n' : character))
+}
+
+/** Creates a Poll, closes it with its first Option and returns its calendar file. */
+async function fileFor(t: TestContext, entry: { title?: string; description?: string; options?: OptionEntry[] }) {
+  const organizer = new Browser(startApp(t))
+  await organizer.signIn()
+  const path = await organizer.createPoll(entry)
+  await organizer.closePoll(path, 0)
+  return textOf(organizer.addToCalendar(path))
+}
+
+function valueOf(file: string, property: string): string | undefined {
+  return readCalendar(file).find(([name]) => name === property)?.[1]
+}
+
+describe('"Add to calendar"', () => {
+  it('is shown with the Final Option of a Closed Poll, to friends and the Organizer', async (t) => {
+    const { app, organizer, path } = await startPoll(t)
+    const friend = new Browser(app)
+    for (const browser of [friend, organizer]) assert.equal(calendarLinkOn(await textOf(browser.get(path))), undefined)
+
+    await organizer.closePoll(path, 0)
+    for (const browser of [friend, organizer]) {
+      const page = await textOf(browser.get(path))
+      const [final = ''] = /<div class="final">[^]*?<\/div>/.exec(page) ?? []
+      assert.ok(calendarLinkOn(final))
+      const response = await browser.addToCalendar(path)
+      assert.equal(response.status, 200)
+      assert.equal(response.headers.get('content-type'), 'text/calendar; charset=utf-8')
+    }
+  })
+
+  it('gives no calendar file while the Poll is open, after it was reopened and for a wrong link', async (t) => {
+    const { app, organizer, path } = await startPoll(t)
+    const friend = new Browser(app)
+    await organizer.closePoll(path, 0)
+    const link = calendarLinkOn(await textOf(friend.get(path)))
+    assert.ok(link)
+    await organizer.reopenPoll(path)
+    const open = await organizer.createPoll()
+
+    for (const poll of [path, open]) {
+      const response = await friend.get(link.replace(path, poll))
+      assert.equal(response.status, 303)
+      assert.equal(response.headers.get('location'), poll)
+      assert.equal(await response.text(), '')
+    }
+    const wrong = await friend.get(link.replace(path, '/polls/AAAAAAAAAAAAAAAAAAAAAA'))
+    assert.equal(wrong.status, 404)
+    assert.match(await wrong.text(), /This poll doesn’t exist/)
+  })
+
+  it('names the file without revealing the title', async (t) => {
+    const { organizer, path } = await startPoll(t)
+    await organizer.closePoll(path, 0)
+
+    const { headers } = await organizer.addToCalendar(path)
+    assert.equal(headers.get('content-disposition'), 'inline; filename="whenly.ics"')
+  })
+})
+
+describe('the calendar entry', () => {
+  it('lasts the whole day and has the title, Note and description, but nothing about the Votes', async (t) => {
+    const app = startApp(t)
+    const organizer = new Browser(app)
+    await organizer.signIn()
+    const path = await organizer.createPoll({
+      title: 'Winter walk',
+      description: 'Bring tea',
+      options: [
+        ['2026-03-14', ''],
+        ['2026-03-31', 'from 19:00'],
+      ],
+    })
+    await new Browser(app).vote(path, 'Kim', ['yes', 'yes'])
+    await organizer.closePoll(path, 1)
+
+    const properties = readCalendar(await textOf(organizer.addToCalendar(path)))
+    const uid = properties.find(([name]) => name === 'UID')?.[1] ?? ''
+    assert.match(uid, /^[\w-]{20,}$/)
+    assert.ok(!uid.includes(path.replace('/polls/', '')))
+    // The whole file, so names, Answers and links can't be in it.
+    assert.deepEqual(properties, [
+      ['BEGIN', 'VCALENDAR'],
+      ['VERSION', '2.0'],
+      ['PRODID', '-//Whenly//Whenly//EN'],
+      ['BEGIN', 'VEVENT'],
+      ['UID', uid],
+      ['DTSTAMP', '20260301T120000Z'],
+      // Without a time or time zone, it's the same day everywhere. The end is the first day after it.
+      ['DTSTART;VALUE=DATE', '20260331'],
+      ['DTEND;VALUE=DATE', '20260401'],
+      ['SUMMARY', 'Winter walk\\, from 19:00'],
+      ['DESCRIPTION', 'Bring tea'],
+      ['END', 'VEVENT'],
+      ['END', 'VCALENDAR'],
+    ])
+  })
+
+  it('leaves out a missing Note and description', async (t) => {
+    const file = await fileFor(t, { title: 'Winter walk' })
+
+    assert.equal(valueOf(file, 'SUMMARY'), 'Winter walk')
+    assert.equal(valueOf(file, 'DESCRIPTION'), undefined)
+  })
+
+  const texts: [string, { title: string; note: string; description: string }][] = [
+    ['special characters', { title: 'Tea; cake, \\n and C:\\new', note: 'a\\,b;c "d"', description: 'One: 1\n\nTwo, 2;\n\\' }],
+    ['emoji', { title: '🎄'.repeat(50), note: '👩‍👩‍👧 é ü'.repeat(4), description: '🧑🏽‍🚀x'.repeat(100) }],
+    ['the longest text', { title: 'ü'.repeat(100), note: ','.repeat(60), description: 'a€\n;'.repeat(249) + 'last' }],
+    [
+      'lines that look like a calendar file',
+      { title: 'Walk\nEND:VEVENT', note: 'x\nBEGIN:VALARM', description: 'x\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:Fake\n ATTENDEE:Kim' },
+    ],
+  ]
+  for (const [name, { title, note, description }] of texts) {
+    it(`keeps ${name} unchanged and to itself`, async (t) => {
+      const file = await fileFor(t, { title, description, options: [['2026-03-14', note], ['2026-03-15', '']] })
+
+      assert.equal(readText(valueOf(file, 'SUMMARY') ?? ''), `${title}, ${note}`)
+      assert.equal(readText(valueOf(file, 'DESCRIPTION') ?? ''), description)
+      assert.equal(readCalendar(file).length, 12)
+    })
+  }
+
+  it('turns a lone carriage return into a line break and drops characters that calendar files forbid', async (t) => {
+    const file = await fileFor(t, { title: 'Walk\0\x1b\x7f', description: 'One\rEND:VEVENT\tTwo' })
+
+    assert.equal(valueOf(file, 'SUMMARY'), 'Walk')
+    assert.equal(readText(valueOf(file, 'DESCRIPTION') ?? ''), 'One\nEND:VEVENT\tTwo')
+  })
+
+  it('keeps its identifier when it is added again, and shares it with no other entry', async (t) => {
+    const { app, organizer, path } = await startPoll(t)
+    const identifier = async (poll: string) => valueOf(await textOf(new Browser(app).addToCalendar(poll)), 'UID')
+    await organizer.closePoll(path, 0)
+    const first = await identifier(path)
+    assert.ok(first)
+
+    app.advance(90 * SECOND)
+    assert.equal(await identifier(path), first)
+    await organizer.reopenPoll(path)
+    await organizer.closePoll(path, 0)
+    assert.equal(await identifier(path), first)
+
+    await organizer.reopenPoll(path)
+    await organizer.closePoll(path, 1)
+    const other = await organizer.createPoll()
+    await organizer.closePoll(other, 0)
+    assert.equal(new Set([first, await identifier(path), await identifier(other)]).size, 3)
+  })
+})

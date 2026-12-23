@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { findAsset } from './assets.ts'
+import { calendarFile } from './calendar.ts'
 import { texts } from './form.ts'
 import { createOrganizer } from './organizer.ts'
 import {
@@ -143,6 +144,17 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
     }
     if (!ownVote) giveSecret(c, poll.id, secret)
     return c.redirect(`/polls/${poll.id}`, 303)
+  })
+
+  app.get('/polls/:id/calendar.ics', (c) => {
+    const poll = storage.findPoll(c.req.param('id'))
+    if (!poll) return c.html(missingPollPage(), 404)
+    if (!poll.finalOption) return c.redirect(`/polls/${poll.id}`, 303)
+    return c.body(calendarFile(poll, poll.finalOption, now()), 200, {
+      'Content-Type': 'text/calendar; charset=utf-8',
+      // Not an attachment: iPhones then save the file instead of offering to add the entry.
+      'Content-Disposition': 'inline; filename="whenly.ics"',
+    })
   })
 
   app.get('/polls/:id/edit', async (c) => {

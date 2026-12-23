@@ -134,6 +134,13 @@ export class Browser {
     return this.post(`${path}/reopen`)
   }
 
+  /** Follows "Add to calendar" on a Closed Poll. */
+  async addToCalendar(path: string): Promise<Response> {
+    const link = calendarLinkOn(await textOf(this.get(path)))
+    assert.ok(link, 'the final option can be added to a calendar')
+    return this.get(link)
+  }
+
   /** Follows "Delete" next to a name under "Manage poll" and returns the page that asks first and a way to confirm it. */
   async openVoteDeletion(path: string, name: string) {
     const page = await textOf(this.get(path))
@@ -284,6 +291,11 @@ export function bands(page: string): string[] {
   // Outside the bands, "Manage poll" has a heading too.
   const [content = ''] = page.split('<section class="manage">')
   return [...content.matchAll(/<(?:h2|p class="note")>([^<]*)</g)].map(([, text = '']) => text)
+}
+
+/** Where "Add to calendar" on a Poll page leads. */
+export function calendarLinkOn(page: string): string | undefined {
+  return /<a [^>]*href="([^"]*)"[^>]*>Add to calendar</.exec(page)?.[1]
 }
 
 /** What the bands of a Poll page say, in order. */

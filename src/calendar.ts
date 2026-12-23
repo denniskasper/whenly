@@ -1,0 +1,70 @@
+import { createHash } from 'node:crypto'
+import type { Poll, PollOption } from './polls.ts'
+
+const DAY = 24 * 60 * 60 * 1000
+
+/** How long a line may be, without its line break (RFC 5545, section 3.1). */
+const LONGEST_LINE_BYTES = 75
+
+/**
+ * The Final Option of a Poll as an iCalendar file (RFC 5545). Calendars are often synced or
+ * shared, so it says nothing about the Votes and doesn't lead back to the Poll.
+ */
+export function calendarFile({ id, title, description }: Poll, finalOption: PollOption, now: number): string {
+  const { day, note } = finalOption
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Whenly//Whenly//EN',
+    'BEGIN:VEVENT',
+    `UID:${entryId(id, finalOption)}`,
+    `DTSTAMP:${compact(new Date(now).toISOString().slice(0, 19))}Z`,
+    // Days without a time zone, so it's the same day everywhere. The end is the first day after it.
+    `DTSTART;VALUE=DATE:${compact(day)}`,
+    `DTEND;VALUE=DATE:${compact(dayAfter(day))}`,
+    `SUMMARY:${escapeText(note ? `${title}, ${note}` : title)}`,
+    ...(description ? [`DESCRIPTION:${escapeText(description)}`] : []),
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ]
+  return lines.map((line) => `${fold(line)}\r\n`).join('')
+}
+
+/** Always the same for an Option. It's a hash, because the Poll's id would reveal its link. */
+function entryId(pollId: string, { id }: PollOption): string {
+  return createHash('sha256').update(`${pollId} ${id}`).digest('base64url')
+}
+
+function dayAfter(day: string): string {
+  return new Date(Date.parse(day) + DAY).toISOString().slice(0, 10)
+}
+
+/** Writes a day or time the way iCalendar does, such as "20260314". */
+function compact(text: string): string {
+  return text.replaceAll(/[-:]/g, '')
+}
+
+/** Keeps text from being read as anything but text. */
+function escapeText(text: string): string {
+  return text
+    .replaceAll(/[\\;,]/g, '\\$&')
+    .replaceAll(/\r\n?|\n/g, '\\n')
+    // iCalendar has no way to write the other control characters, apart from tabs.
+    .replaceAll(/(?!\t)\p{Cc}/gu, '')
+}
+
+/** Continues a long line on the next ones, without splitting a character. */
+function fold(line: string): string {
+  let folded = ''
+  let bytes = 0
+  for (const character of line) {
+    const size = Buffer.byteLength(character)
+    if (bytes + size > LONGEST_LINE_BYTES) {
+      folded += '\r\n '
+      bytes = 1
+    }
+    folded += character
+    bytes += size
+  }
+  return folded
+}

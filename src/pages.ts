@@ -373,13 +373,14 @@ function describeOption({ day, note }: Option, currentYear: number): string {
   return note ? `${formatDay(day, currentYear)}, ${note}` : formatDay(day, currentYear)
 }
 
-function pollIntroduction({ title, description, finalOption }: Poll, currentYear: number): Html {
+function pollIntroduction({ id, title, description, finalOption }: Poll, currentYear: number): Html {
   return html`<h1>${title}</h1>
 ${description ? html`<p class="lede description">${description}</p>` : ''}
 ${finalOption ? html`<div class="final">
 <p>It’s happening on</p>
 <h2>${formatDay(finalOption.day, currentYear)}</h2>
 ${finalOption.note ? html`<p class="note">${finalOption.note}</p>` : ''}
+<a class="secondary" href="/polls/${id}/calendar.ics">Add to calendar</a>
 </div>` : ''}`
 }
 

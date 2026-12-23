@@ -50,6 +50,15 @@ describe('every response', () => {
     ['a redirect', (browser) => browser.signIn()],
     ['a wrong password', (browser) => browser.signIn('wrong')],
     ['a missing page', (browser) => browser.get('/nothing-here')],
+    [
+      'a calendar file',
+      async (browser) => {
+        await browser.signIn()
+        const path = await browser.createPoll()
+        await browser.closePoll(path, 0)
+        return browser.addToCalendar(path)
+      },
+    ],
     ['a refused request', (browser) => browser.post('/sign-out', {}, { 'sec-fetch-site': 'cross-site' })],
   ]
   for (const [name, request] of cases) {
