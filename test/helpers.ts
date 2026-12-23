@@ -123,6 +123,17 @@ export class Browser {
     return (await this.openPoll(path))(name, answers)
   }
 
+  /** Chooses the Final Option on its band, by its position on the page. */
+  async closePoll(path: string, index: number): Promise<Response> {
+    const page = await textOf(this.get(`${path}/close`))
+    const choices = [...page.matchAll(/<button [^>]*name="option" value="([^"]*)"/g)].map(([, id = '']) => id)
+    return this.post(`${path}/close`, { option: choices[index] ?? '' })
+  }
+
+  reopenPoll(path: string): Promise<Response> {
+    return this.post(`${path}/reopen`)
+  }
+
   async isSignedIn(): Promise<boolean> {
     return (await (await this.get('/')).text()).includes('Your polls')
   }
@@ -162,4 +173,39 @@ export function voteFields(page: string, name: string, answers: AnswerEntry): [s
 /** Whether browsers send a cookie limited to the scope along to the path. */
 function isWithin(path: string, scope: string): boolean {
   return path === scope || path.startsWith(scope.endsWith('/') ? scope : `${scope}/`)
+}
+
+const THREE_OPTIONS: OptionEntry[] = [
+  ['2026-03-14', 'brunch'],
+  ['2026-03-15', ''],
+  ['2026-03-21', 'from 19:00'],
+]
+
+/** Starts Whenly with one Poll in it. */
+export async function startPoll(t: TestContext, { options = THREE_OPTIONS, databasePath }: { options?: OptionEntry[]; databasePath?: string } = {}) {
+  const app = startApp(t, databasePath ? { databasePath } : {})
+  const organizer = new Browser(app)
+  await organizer.signIn()
+  const path = await organizer.createPoll({ options })
+  /** Every friend votes in a browser of their own. */
+  const vote = async (name: string, ...answers: ('yes' | 'no')[]) => {
+    const response = await new Browser(app).vote(path, name, answers)
+    assert.equal(response.status, 303)
+  }
+  const results = async () => resultsOn(await textOf(new Browser(app).get(path)))
+  return { app, organizer, path, vote, results }
+}
+
+/** What the bands of a Poll page say, in order. */
+export function resultsOn(page: string) {
+  return [...page.matchAll(/<section class="band[^]*?<\/section>/g)].map(([band]) => {
+    const text = (pattern: RegExp) => pattern.exec(band)?.[1]?.trim()
+    return {
+      count: text(/class="count">([^<]*)</),
+      yes: text(/data-names="yes">([^<]*)</),
+      no: text(/data-names="no">([^<]*)</),
+      fill: text(/<rect width="([^"]*)"/),
+      leads: band.includes('Most yeses so far'),
+    }
+  })
 }

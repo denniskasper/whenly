@@ -43,6 +43,8 @@ const MIGRATIONS = [
   CREATE INDEX answer_by_option ON answer (option_id)`,
   // Empty until the Participant changes the Vote.
   `ALTER TABLE vote ADD COLUMN changed_at INTEGER`,
+  // Set exactly while the Poll is closed.
+  `ALTER TABLE poll ADD COLUMN final_option_id INTEGER REFERENCES option (id)`,
 ]
 
 /** Opens the database, creating or upgrading it first. */
@@ -68,16 +70,28 @@ export function openStorage(path: string) {
     },
 
     findPoll: (id: string): Poll | undefined => {
-      const poll = database.prepare('SELECT title, description FROM poll WHERE id = ?').get(id)
+      const poll = database.prepare('SELECT title, description, final_option_id FROM poll WHERE id = ?').get(id)
       if (!poll) return undefined
-      const options = database.prepare('SELECT id, day, note FROM option WHERE poll_id = ? ORDER BY day, id').all(id)
+      const options = database
+        .prepare('SELECT id, day, note FROM option WHERE poll_id = ? ORDER BY day, id')
+        .all(id)
+        .map(({ id, day, note }) => ({ id: Number(id), day: String(day), note: String(note) }))
       return {
         id,
         title: String(poll['title']),
         description: String(poll['description']),
-        options: options.map(({ id, day, note }) => ({ id: Number(id), day: String(day), note: String(note) })),
+        options,
+        finalOption: options.find(({ id }) => id === poll['final_option_id']),
         votes: findVotes(database, id),
       }
+    },
+
+    closePoll: (id: string, finalOptionId: number): void => {
+      database.prepare('UPDATE poll SET final_option_id = ? WHERE id = ?').run(finalOptionId, id)
+    },
+
+    reopenPoll: (id: string): void => {
+      database.prepare('UPDATE poll SET final_option_id = NULL WHERE id = ?').run(id)
     },
 
     addVote: (pollId: string, { name, answers }: VoteDraft, secretHash: string, createdAt: number): void => {
@@ -104,17 +118,19 @@ export function openStorage(path: string) {
     listPolls: (): PollSummary[] =>
       database
         .prepare(
-          `SELECT id, title,
+          `SELECT poll.id, title, day, note,
             (SELECT count(*) FROM option WHERE poll_id = poll.id) AS options,
             (SELECT count(*) FROM vote WHERE poll_id = poll.id) AS votes
-          FROM poll ORDER BY created_at DESC, rowid DESC`,
+          FROM poll LEFT JOIN option ON option.id = final_option_id
+          ORDER BY created_at DESC, poll.rowid DESC`,
         )
         .all()
-        .map(({ id, title, options, votes }) => ({
+        .map(({ id, title, day, note, options, votes }) => ({
           id: String(id),
           title: String(title),
           optionCount: Number(options),
           voteCount: Number(votes),
+          finalOption: day === null ? undefined : { day: String(day), note: String(note) },
         })),
 
     isReachable: (): boolean => {

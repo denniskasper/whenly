@@ -1,15 +1,15 @@
-// Copies a Poll's link. The address is taken from the browser, because behind a proxy the
+// Copies the link of the Poll that the button names. The address is taken from the browser, because behind a proxy the
 // server doesn't reliably know its own.
 
 const button = document.querySelector('#copy-link')
-const link = document.querySelector('#poll-link')
 const result = document.querySelector('#copy-result')
 
-if (button instanceof HTMLButtonElement && link instanceof HTMLAnchorElement && result) {
+if (button instanceof HTMLButtonElement && result) {
+  const link = new URL(button.dataset['link'] ?? '', location.href).href
   button.hidden = false
   button.addEventListener('click', () => {
-    void copy(link.href).then((copied) => {
-      result.textContent = copied ? 'Link copied.' : `Copy this link yourself: ${link.href}`
+    void copy(link).then((copied) => {
+      result.textContent = copied ? 'Link copied.' : `Copy this link yourself: ${link}`
     })
   })
 }

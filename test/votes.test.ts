@@ -4,42 +4,8 @@ import { join } from 'node:path'
 // Only for what Whenly can't do itself yet or on request: deleting a Vote and keeping the database busy.
 // eslint-disable-next-line no-restricted-imports
 import { DatabaseSync } from 'node:sqlite'
-import { describe, it, type TestContext } from 'node:test'
-import { Browser, startApp, temporaryDirectory, textOf, voteFields, type OptionEntry } from './helpers.ts'
-
-const THREE_OPTIONS: OptionEntry[] = [
-  ['2026-03-14', 'brunch'],
-  ['2026-03-15', ''],
-  ['2026-03-21', 'from 19:00'],
-]
-
-async function startPoll(t: TestContext, { options = THREE_OPTIONS, databasePath }: { options?: OptionEntry[]; databasePath?: string } = {}) {
-  const app = startApp(t, databasePath ? { databasePath } : {})
-  const organizer = new Browser(app)
-  await organizer.signIn()
-  const path = await organizer.createPoll({ options })
-  /** Every friend votes in a browser of their own. */
-  const vote = async (name: string, ...answers: ('yes' | 'no')[]) => {
-    const response = await new Browser(app).vote(path, name, answers)
-    assert.equal(response.status, 303)
-  }
-  const results = async () => resultsOn(await textOf(new Browser(app).get(path)))
-  return { app, organizer, path, vote, results }
-}
-
-/** What the bands of a Poll page say, in order. */
-function resultsOn(page: string) {
-  return [...page.matchAll(/<section class="band[^]*?<\/section>/g)].map(([band]) => {
-    const text = (pattern: RegExp) => pattern.exec(band)?.[1]?.trim()
-    return {
-      count: text(/class="count">([^<]*)</),
-      yes: text(/data-names="yes">([^<]*)</),
-      no: text(/data-names="no">([^<]*)</),
-      fill: text(/<rect width="([^"]*)"/),
-      leads: band.includes('Most yeses so far'),
-    }
-  })
-}
+import { describe, it } from 'node:test'
+import { Browser, startPoll, temporaryDirectory, textOf, voteFields } from './helpers.ts'
 
 describe('voting', () => {
   it('needs only the link and a name, and shows everyone the result', async (t) => {

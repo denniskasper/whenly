@@ -11,7 +11,9 @@ async function signedIn(t: TestContext) {
 
 /** The headings and Notes of the bands on a page, in order. */
 function bands(page: string): string[] {
-  return [...page.matchAll(/<(?:h2|p class="note")>([^<]*)</g)].map(([, text = '']) => text)
+  // Outside the bands, "Manage poll" has a heading too.
+  const [content = ''] = page.split('<section class="manage">')
+  return [...content.matchAll(/<(?:h2|p class="note")>([^<]*)</g)].map(([, text = '']) => text)
 }
 
 describe('creating a Poll', () => {

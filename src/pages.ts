@@ -8,7 +8,7 @@ import { answerField, answersByOption, CHANGE_FIELD, type Answer, type Vote, typ
 type Html = ReturnType<typeof html>
 
 /** The title is always just "Whenly", because chat previews read it. */
-function page(body: Html, script?: string): Html {
+function page(body: Html, ...scripts: string[]): Html {
   return html`<!doctype html>
 <html lang="en">
 <head>
@@ -20,7 +20,7 @@ function page(body: Html, script?: string): Html {
 <link rel="icon" href="${assetPath('icon.svg')}">
 <link rel="preload" href="${assetPath('familjen-grotesk-latin.woff2')}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${assetPath('style.css')}">
-${script ? html`<script type="module" src="${assetPath(script)}"></script>` : ''}
+${scripts.map((script) => html`<script type="module" src="${assetPath(script)}"></script>`)}
 </head>
 <body>
 <main class="page">
@@ -40,21 +40,22 @@ ${problemText('problem', problem)}
 </form>`)
 }
 
-export function pollsPage(polls: PollSummary[]): Html {
+export function pollsPage(polls: PollSummary[], currentYear: number): Html {
   return page(html`<h1>Your polls</h1>
 <p><a class="primary" href="/polls/new">New poll</a></p>
 <div class="bands">
-${polls.length > 0 ? polls.map(pollBand) : html`<p class="band">No polls yet. The polls you create appear here.</p>`}
+${polls.length > 0 ? polls.map((poll) => pollBand(poll, currentYear)) : html`<p class="band">No polls yet. The polls you create appear here.</p>`}
 </div>
 <form method="post" action="/sign-out">
 <button class="quiet">Sign out</button>
 </form>`)
 }
 
-function pollBand({ id, title, optionCount, voteCount }: PollSummary): Html {
+function pollBand({ id, title, optionCount, voteCount, finalOption }: PollSummary, currentYear: number): Html {
   const votes = voteCount === 0 ? 'No votes yet' : voteCount === 1 ? '1 vote' : `${voteCount} votes`
   return html`<a class="band" href="/polls/${id}">
 <h2>${title}</h2>
+${finalOption ? html`<p>Final date: ${describeOption(finalOption, currentYear)}</p>` : ''}
 <p>${votes}, ${optionCount} options</p>
 </a>
 `
@@ -119,21 +120,30 @@ function problemText(id: string, problem: string | undefined) {
   return problem ? html`<p class="problem" id="${id}" role="alert">${problem}</p>` : ''
 }
 
-export function pollReadyPage({ id }: Poll): Html {
+export function pollReadyPage(poll: Poll): Html {
   return page(
     html`<h1>Your poll is ready</h1>
 <p class="lede">Paste the link into your group chat. Anyone who has it can open the poll.</p>
-<div><button class="primary" id="copy-link" hidden>Copy link</button></div>
-<p role="status" id="copy-result"></p>
-<p><a id="poll-link" href="/polls/${id}">Open the poll</a></p>
+<div>${copyLink(poll)}</div>
+<p><a href="/polls/${poll.id}">Open the poll</a></p>
 <p><a href="/">Go to your polls</a></p>`,
     'copy-link.js',
   )
 }
 
+/** Needs the script copy-link.js, which also shows the button. */
+function copyLink({ id }: Poll): Html {
+  return html`<button class="primary" id="copy-link" data-link="/polls/${id}" hidden>Copy link</button>
+<p role="status" id="copy-result"></p>`
+}
+
 const EMPTY_VOTE: VoteDraft = { name: '', answers: new Map() }
 
-type VoteForm = {
+type Viewer = {
+  isOrganizer: boolean
+}
+
+type VoteForm = Viewer & {
   /** The Vote this browser cast. The form then changes it instead of casting one. */
   ownVote?: Vote | undefined
   /** What was entered but not saved. */
@@ -142,10 +152,10 @@ type VoteForm = {
 }
 
 /** The Poll with the form to cast a Vote or change one's own. */
-export function pollPage(poll: Poll, currentYear: number, { ownVote, draft = ownVote ?? EMPTY_VOTE, problems }: VoteForm = {}): Html {
+export function pollPage(poll: Poll, currentYear: number, { isOrganizer, ownVote, draft = ownVote ?? EMPTY_VOTE, problems }: VoteForm): Html {
   const unanswered = problems?.isIncomplete ? describeUnanswered(poll.options.map(({ id }) => draft.answers.has(id))) : []
   return page(
-    html`${pollIntroduction(poll)}
+    html`${pollIntroduction(poll, currentYear)}
 ${ownVote && !problems ? html`<p class="notice" role="status">Your vote is saved, ${ownVote.name}. You can change it here.</p>` : ''}
 <form method="post" action="/polls/${poll.id}" id="vote" novalidate>
 ${ownVote ? html`<input type="hidden" name="${CHANGE_FIELD}" value="yes">` : ''}
@@ -156,28 +166,85 @@ ${problemText('name-problem', problems?.name)}
 ${problems?.general ? html`<p class="problem" role="alert" tabindex="-1" autofocus>${problems.general}</p>` : ''}
 <p class="problem" role="alert" id="offline" hidden>You’re offline, so your ${ownVote ? 'changes aren’t' : 'vote isn’t'} saved yet. Try again once you’re connected.</p>
 <button class="primary">${ownVote ? 'Save changes' : 'Save vote'}</button>
-</form>`,
+</form>
+${isOrganizer ? managePoll(poll) : ''}`,
     'vote.js',
+    ...managePollScripts(isOrganizer),
   )
 }
 
-/** The Poll without its form, for a browser that can't vote in it, with the reason. */
-export function resultsPage(poll: Poll, currentYear: number, message: string): Html {
-  return page(html`${pollIntroduction(poll)}
-<p class="notice" role="status">${message}</p>
-${optionBands(poll, currentYear)}`)
+type Results = Viewer & {
+  /** Why this browser can't vote. */
+  notice?: string
+  /** Why what it sent wasn't saved. */
+  problem?: string
 }
 
-function pollIntroduction({ title, description }: Poll): Html {
+/** The Poll without its form, for a browser that can't vote in it. */
+export function resultsPage(poll: Poll, currentYear: number, { isOrganizer, notice, problem }: Results): Html {
+  return page(
+    html`${pollIntroduction(poll, currentYear)}
+${notice ? html`<p class="notice" role="status">${notice}</p>` : ''}
+${problem ? html`<p class="problem" role="alert" tabindex="-1" autofocus>${problem}</p>` : ''}
+${optionBands(poll, currentYear)}
+${isOrganizer ? managePoll(poll) : ''}`,
+    ...managePollScripts(isOrganizer),
+  )
+}
+
+/** What only the Organizer can do with the Poll. */
+function managePoll(poll: Poll): Html {
+  return html`<section class="manage">
+<h2>Manage poll</h2>
+<p>Only you see this part.</p>
+${copyLink(poll)}
+${poll.finalOption ? html`<form method="post" action="/polls/${poll.id}/reopen">
+<button class="secondary">Reopen poll</button>
+</form>
+<p>Reopening clears the final date and keeps all votes.</p>` : html`<a class="secondary" href="/polls/${poll.id}/close">Close poll</a>`}
+</section>`
+}
+
+function managePollScripts(isOrganizer: boolean): string[] {
+  return isOrganizer ? ['copy-link.js'] : []
+}
+
+/** Lets the Organizer close the Poll by choosing the Final Option on its band. */
+export function closePollPage(poll: Poll, currentYear: number, problem?: string): Html {
+  return page(html`<h1>${poll.title}</h1>
+<p class="lede">Choose the final date. This closes the poll, and you can reopen it later.</p>
+${problem ? html`<p class="problem" role="alert" tabindex="-1" autofocus>${problem}</p>` : ''}
+<form method="post" action="/polls/${poll.id}/close">
+${optionBands(poll, currentYear, undefined, (option) => chooseButton(option, currentYear))}
+</form>
+<p><a class="secondary" href="/polls/${poll.id}">Keep voting open</a></p>`)
+}
+
+function chooseButton(option: PollOption, currentYear: number): Html {
+  const text = 'Choose this date'
+  return html`<button class="primary" name="option" value="${option.id}" aria-label="${text}: ${describeOption(option, currentYear)}">${text}</button>`
+}
+
+/** An Option in one line, such as "Sat 14 March, brunch". */
+function describeOption({ day, note }: Option, currentYear: number): string {
+  return note ? `${formatDay(day, currentYear)}, ${note}` : formatDay(day, currentYear)
+}
+
+function pollIntroduction({ title, description, finalOption }: Poll, currentYear: number): Html {
   return html`<h1>${title}</h1>
-${description ? html`<p class="lede description">${description}</p>` : ''}`
+${description ? html`<p class="lede description">${description}</p>` : ''}
+${finalOption ? html`<div class="final">
+<p>It’s happening on</p>
+<h2>${formatDay(finalOption.day, currentYear)}</h2>
+${finalOption.note ? html`<p class="note">${finalOption.note}</p>` : ''}
+</div>` : ''}`
 }
 
 /** Every Option with its result, followed by whatever else belongs in its band. */
 function optionBands(poll: Poll, currentYear: number, ownVote?: Vote, controls?: (option: PollOption, index: number) => Html): Html {
   const otherVotes = poll.votes.filter((vote) => vote !== ownVote)
   // The browser adds its own name last while someone answers, so it already is last here.
-  const results = describeResults(answersByOption({ ...poll, votes: ownVote ? [...otherVotes, ownVote] : otherVotes }))
+  const results = describeResults(answersByOption({ ...poll, votes: ownVote ? [...otherVotes, ownVote] : otherVotes }), Boolean(poll.finalOption))
   // For the browser to add its own Answers to. A Vote that is being changed already counts.
   const otherAnswers = answersByOption({ ...poll, votes: otherVotes }).map((answers) => ({ ...answers, voteCount: poll.votes.length }))
   return html`<div class="bands" id="options">
@@ -188,7 +255,7 @@ ${poll.options.map((option, index) => {
 <div class="result">
 <div><h2>${formatDay(option.day, currentYear)}</h2>
 ${option.note ? html`<p class="note">${option.note}</p>` : ''}</div>
-<div class="tally"><p class="count">${count}</p><p class="tag">${tag}</p></div>
+<div class="tally"><p class="count">${count}</p>${poll.finalOption ? '' : html`<p class="tag">${tag}</p>`}</div>
 </div>
 <p class="names" data-names="yes">${yes}</p>
 <p class="names" data-names="no">${no}</p>
@@ -199,16 +266,16 @@ ${controls ? controls(option, index) : ''}
 </div>`
 }
 
-function answerButtons({ id, day, note }: PollOption, currentYear: number, given?: Answer, problem?: string): Html {
-  const problemId = `answer-problem-${id}`
+function answerButtons(option: PollOption, currentYear: number, given?: Answer, problem?: string): Html {
+  const problemId = `answer-problem-${option.id}`
   const button = (answer: Answer, text: string) => {
     // One of the two is enough to move to the Option.
     const focus = problem && answer === 'yes' ? html` autofocus` : ''
     const checked = given === answer ? html` checked` : ''
-    return html`<label><input type="radio" name="${answerField(id)}" value="${answer}"${checked}${focus}><span>${text}</span></label>`
+    return html`<label><input type="radio" name="${answerField(option.id)}" value="${answer}"${checked}${focus}><span>${text}</span></label>`
   }
   return html`<fieldset${problem ? html` aria-describedby="${problemId}"` : ''}>
-<legend>${formatDay(day, currentYear)}${note ? `, ${note}` : ''}</legend>
+<legend>${describeOption(option, currentYear)}</legend>
 ${button('yes', 'Yes')}
 ${button('no', 'No')}
 </fieldset>

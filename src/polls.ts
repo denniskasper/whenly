@@ -31,12 +31,18 @@ export type PollOption = Option & { id: number }
 export type Poll = Omit<PollDraft, 'options'> & {
   id: string
   options: PollOption[]
+  /** When it's actually happening. The Poll is closed exactly when it has one. */
+  finalOption: PollOption | undefined
   /** In the order in which they were cast. */
   votes: Vote[]
 }
 
 /** What the Organizer's list shows of a Poll. */
-export type PollSummary = Pick<Poll, 'id' | 'title'> & { optionCount: number; voteCount: number }
+export type PollSummary = Pick<Poll, 'id' | 'title'> & {
+  optionCount: number
+  voteCount: number
+  finalOption: Option | undefined
+}
 
 /** Whoever knows it can open the Poll, so it has to be impossible to guess. */
 export function newPollId(): string {

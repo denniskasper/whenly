@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { findAsset } from './assets.ts'
 import { createOrganizer } from './organizer.ts'
-import { messagePage, missingPollPage, newPollPage, pollPage, pollReadyPage, pollsPage, resultsPage, signInPage } from './pages.ts'
+import { closePollPage, messagePage, missingPollPage, newPollPage, pollPage, pollReadyPage, pollsPage, resultsPage, signInPage } from './pages.ts'
 import { findOwnVote, giveSecret, newSecret } from './participant.ts'
 import { findProblems, newPollId, readPollDraft } from './polls.ts'
 import { isForgedChange, privateResponses } from './protection.ts'
@@ -38,7 +38,7 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
     }),
   )
 
-  app.get('/', async (c) => c.html((await organizer.isSignedIn(c)) ? pollsPage(storage.listPolls()) : signInPage()))
+  app.get('/', async (c) => c.html((await organizer.isSignedIn(c)) ? pollsPage(storage.listPolls(), currentYear()) : signInPage()))
 
   // A failed sign-in leaves this address in the address bar.
   app.get('/sign-in', (c) => c.redirect('/', 303))
@@ -85,28 +85,35 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
     return poll ? c.html(pollReadyPage(poll)) : c.html(missingPollPage(), 404)
   })
 
-  app.get('/polls/:id', (c) => {
+  app.get('/polls/:id', async (c) => {
+    const isOrganizer = await organizer.isSignedIn(c)
     const poll = storage.findPoll(c.req.param('id'))
     if (!poll) return c.html(missingPollPage(), 404)
+    if (poll.finalOption) return c.html(resultsPage(poll, currentYear(), { isOrganizer }))
     const ownVote = findOwnVote(c, poll)
-    if (ownVote) return c.html(pollPage(poll, currentYear(), { ownVote }))
-    return c.html(isFull(poll) ? resultsPage(poll, currentYear(), FULL_POLL) : pollPage(poll, currentYear()))
+    if (ownVote) return c.html(pollPage(poll, currentYear(), { isOrganizer, ownVote }))
+    return c.html(isFull(poll) ? resultsPage(poll, currentYear(), { isOrganizer, notice: FULL_POLL }) : pollPage(poll, currentYear(), { isOrganizer }))
   })
 
   app.post('/polls/:id', async (c) => {
+    const isOrganizer = await organizer.isSignedIn(c)
     const fields = await c.req.parseBody({ all: true })
     // From here on nothing waits, so no other Vote can come in between checking and saving.
     const poll = storage.findPoll(c.req.param('id'))
     if (!poll) return c.html(missingPollPage(), 404)
     const ownVote = findOwnVote(c, poll)
+    if (poll.finalOption) {
+      const unsaved = ownVote ? 'your changes weren’t saved. Your earlier vote still counts.' : 'your vote wasn’t saved.'
+      return c.html(resultsPage(poll, currentYear(), { isOrganizer, problem: `This poll was closed in the meantime, so ${unsaved}` }), 409)
+    }
     const draft = readVoteDraft(fields, poll.options)
     if (ownVote && !(CHANGE_FIELD in fields)) {
       // From a page opened before voting, so it may not be meant to replace the Vote.
       const general = `You already voted in this poll as ${ownVote.name}, so this wasn’t saved. Save it to replace your earlier vote.`
-      return c.html(pollPage(poll, currentYear(), { ownVote, draft, problems: { general } }), 409)
+      return c.html(pollPage(poll, currentYear(), { isOrganizer, ownVote, draft, problems: { general } }), 409)
     }
     const problems = findVoteProblems(draft, poll, ownVote)
-    if (problems) return c.html(pollPage(poll, currentYear(), { ownVote, draft, problems }), 422)
+    if (problems) return c.html(pollPage(poll, currentYear(), { isOrganizer, ownVote, draft, problems }), 422)
     const { secret, secretHash } = newSecret()
     try {
       if (ownVote) storage.changeVote(ownVote.id, draft, now())
@@ -114,9 +121,44 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
     } catch (error) {
       console.error(error)
       const failure = { general: `Your ${ownVote ? 'changes' : 'vote'} couldn’t be saved. Try again.` }
-      return c.html(pollPage(poll, currentYear(), { ownVote, draft, problems: failure }), 500)
+      return c.html(pollPage(poll, currentYear(), { isOrganizer, ownVote, draft, problems: failure }), 500)
     }
     if (!ownVote) giveSecret(c, poll.id, secret)
+    return c.redirect(`/polls/${poll.id}`, 303)
+  })
+
+  app.get('/polls/:id/close', async (c) => {
+    if (!(await organizer.isSignedIn(c))) return c.redirect('/', 303)
+    const poll = storage.findPoll(c.req.param('id'))
+    if (!poll) return c.html(missingPollPage(), 404)
+    return poll.finalOption ? c.redirect(`/polls/${poll.id}`, 303) : c.html(closePollPage(poll, currentYear()))
+  })
+
+  app.post('/polls/:id/close', async (c) => {
+    if (!(await organizer.isSignedIn(c))) {
+      return c.html(messagePage('You’re signed out', 'Sign in on the front page, then close the poll.'), 403)
+    }
+    const { option: chosenId } = await c.req.parseBody()
+    const poll = storage.findPoll(c.req.param('id'))
+    if (!poll) return c.html(missingPollPage(), 404)
+    const chosen = poll.options.find(({ id }) => String(id) === chosenId)
+    // From a page opened before closing. Choosing the same Option again is just a double tap.
+    if (poll.finalOption && poll.finalOption !== chosen) {
+      const problem = 'This poll was already closed. To choose another date, reopen it first.'
+      return c.html(resultsPage(poll, currentYear(), { isOrganizer: true, problem }), 409)
+    }
+    if (!chosen) return c.html(closePollPage(poll, currentYear(), 'That option is no longer in this poll. Choose another one.'), 422)
+    storage.closePoll(poll.id, chosen.id)
+    return c.redirect(`/polls/${poll.id}`, 303)
+  })
+
+  app.post('/polls/:id/reopen', async (c) => {
+    if (!(await organizer.isSignedIn(c))) {
+      return c.html(messagePage('You’re signed out', 'Sign in on the front page, then reopen the poll.'), 403)
+    }
+    const poll = storage.findPoll(c.req.param('id'))
+    if (!poll) return c.html(missingPollPage(), 404)
+    storage.reopenPoll(poll.id)
     return c.redirect(`/polls/${poll.id}`, 303)
   })
 

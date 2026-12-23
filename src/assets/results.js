@@ -12,11 +12,12 @@
  * The texts and the fill of each Option's band. It takes all Options at once, because which
  * ones lead depends on the others.
  * @param {OptionAnswers[]} options
+ * @param {boolean} [isClosed] Then the Final Option counts, so none of them leads.
  */
-export function describeResults(options) {
+export function describeResults(options, isClosed = false) {
   const most = Math.max(...options.map(({ yes }) => yes.length))
   return options.map(({ yes, no, voteCount }) => {
-    const leads = yes.length > 0 && yes.length === most
+    const leads = !isClosed && yes.length > 0 && yes.length === most
     return {
       leads,
       tag: leads ? 'Most yeses so far' : '',
