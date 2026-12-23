@@ -12,7 +12,8 @@
     "dev": "node --watch --env-file-if-exists=.env src/main.ts",
     "typecheck": "tsc && tsc --project tsconfig.browser.json",
     "lint": "eslint --max-warnings 0 .",
-    "test": "node --test 'test/**/*.test.ts'"
+    "test": "node --test 'test/**/*.test.ts'",
+    "test:browser": "node --test 'test/**/*.browser.ts'"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
@@ -22,6 +23,7 @@
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.19.5",
     "eslint": "^10.17.0",
+    "playwright": "^1.66.1",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.77.0"
   }

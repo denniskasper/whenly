@@ -24,6 +24,21 @@ jobs:
       - run: pnpm lint
       - run: pnpm test
 
+  browser:
+    name: Vote on a phone
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm test:browser
+
   image:
     name: Build the image
     runs-on: ubuntu-latest
@@ -33,7 +48,7 @@ jobs:
 
   deploy:
     name: Deploy
-    needs: [code, image]
+    needs: [code, browser, image]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
