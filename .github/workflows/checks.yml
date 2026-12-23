@@ -30,3 +30,95 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker build --tag whenly .
+
+  deploy:
+    name: Deploy
+    needs: [code, image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    steps:
+      # These logs are public, and GitHub masks a secret only where its whole value appears.
+      - name: Check the secrets
+        env:
+          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+          DOKPLOY_COMPOSE_ID: ${{ secrets.DOKPLOY_COMPOSE_ID }}
+          TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+        run: |
+          missing=0
+          for name in DOKPLOY_URL DOKPLOY_API_KEY DOKPLOY_COMPOSE_ID TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The repository secret $name is missing. See \"Deploy every merge\" in the README."
+              missing=1
+            fi
+          done
+          [ "$missing" = 0 ] || exit 1
+          host=${DOKPLOY_URL#*://}
+          host=${host%%[:/]*}
+          echo "::add-mask::$host"
+          case "$host" in
+            *.ts.net) echo "::add-mask::${host#*.}" ;;
+          esac
+
+      # Dokploy has no public address, so the runner joins its tailnet until the job ends.
+      - name: Join the tailnet
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Ask Dokploy to build and restart the app
+        env:
+          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+          DOKPLOY_COMPOSE_ID: ${{ secrets.DOKPLOY_COMPOSE_ID }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Dokploy builds the newest commit on main, which may not have passed its checks yet.
+          newest_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$newest_commit" != "$GITHUB_SHA" ]; then
+            echo "::notice::Skipped: main has a newer commit, which deploys once its own checks pass."
+            exit 0
+          fi
+
+          # Errors and answers can name the server, so neither is printed.
+          dokploy() {
+            local path=$1
+            shift
+            curl --silent --fail --max-time 60 --header "x-api-key: $DOKPLOY_API_KEY" \
+              "$@" "${DOKPLOY_URL%/}/api/$path" 2>/dev/null
+          }
+          newest_deployment() {
+            dokploy compose.one --get --data-urlencode "composeId=$DOKPLOY_COMPOSE_ID" |
+              jq -r '.deployments // [] | sort_by(.createdAt) | last // {}
+                | "\(.deploymentId // "none") \(.status // "none")"' 2>/dev/null
+          }
+
+          # The deployment is only queued at first, so remember the last one and wait for a newer one.
+          if ! before=$(newest_deployment); then
+            echo "::error::Could not read the app from Dokploy. Check the DOKPLOY secrets and the tailnet's access rules."
+            exit 1
+          fi
+          body=$(jq -n '{composeId: env.DOKPLOY_COMPOSE_ID}')
+          if ! dokploy compose.deploy --header 'Content-Type: application/json' --data "$body" >/dev/null; then
+            echo "::error::Dokploy did not accept the deployment."
+            exit 1
+          fi
+
+          for _ in $(seq 60); do
+            sleep 10
+            now=$(newest_deployment) || continue
+            [ "${now% *}" != "${before% *}" ] || continue
+            case "${now#* }" in
+              done) echo "Deployed."; exit 0 ;;
+              error) echo "::error::The deployment failed. Dokploy's logs show why."; exit 1 ;;
+            esac
+          done
+          echo "::error::The deployment did not finish within ten minutes."
+          exit 1
