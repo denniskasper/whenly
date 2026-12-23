@@ -119,6 +119,8 @@ describe('the calendar entry', () => {
       // Without a time or time zone, it's the same day everywhere. The end is the first day after it.
       ['DTSTART;VALUE=DATE', '20260331'],
       ['DTEND;VALUE=DATE', '20260401'],
+      // The day stays free, because the Poll only takes up some of it.
+      ['TRANSP', 'TRANSPARENT'],
       ['SUMMARY', 'Winter walk\\, from 19:00'],
       ['DESCRIPTION', 'Bring tea'],
       ['END', 'VEVENT'],
@@ -149,7 +151,7 @@ describe('the calendar entry', () => {
       assert.equal(readText(valueOf(file, 'SUMMARY') ?? ''), `${title}, ${note}`)
       assert.equal(readText(valueOf(file, 'DESCRIPTION') ?? ''), description)
       // As many lines as any entry with a description has, so the text added none.
-      assert.equal(readCalendar(file).length, 12)
+      assert.equal(readCalendar(file).length, 13)
     })
   }
 

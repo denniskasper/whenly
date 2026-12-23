@@ -22,6 +22,8 @@ export function calendarFile({ id, title, description }: Poll, finalOption: Poll
     // Days without a time zone, so it's the same day everywhere. The end is the first day after it.
     `DTSTART;VALUE=DATE:${compact(day)}`,
     `DTEND;VALUE=DATE:${compact(dayAfter(day))}`,
+    // Otherwise calendars show the whole day as busy, even for a dinner "from 19:00".
+    'TRANSP:TRANSPARENT',
     `SUMMARY:${escapeText(note ? `${title}, ${note}` : title)}`,
     ...(description ? [`DESCRIPTION:${escapeText(description)}`] : []),
     'END:VEVENT',
