@@ -17,14 +17,19 @@ function linksOn(page: string, kind: string): string[] {
   return [...page.matchAll(new RegExp(`<link rel="${kind}"[^>]* href="([^"]*)"`, 'g'))].map(([, path = '']) => path)
 }
 
-/** Fetches a picture and returns its size, such as "512x512". */
-async function pictureSize(browser: Browser, path: string): Promise<string> {
+/** Fetches a picture and returns its size, such as "512x512", and its only colour if it has just one. */
+async function openPicture(browser: Browser, path: string) {
   const response = await browser.get(path)
   assert.equal(response.status, 200, path)
   assert.equal(response.headers.get('content-type'), 'image/png')
   const content = Buffer.from(await response.arrayBuffer())
   assert.equal(content.toString('latin1', 1, 4), 'PNG')
-  return `${content.readUInt32BE(16)}x${content.readUInt32BE(20)}`
+  const palette = content.indexOf('PLTE')
+  const hasOneColour = palette > 0 && content.readUInt32BE(palette - 4) === 3
+  return {
+    size: `${content.readUInt32BE(16)}x${content.readUInt32BE(20)}`,
+    onlyColour: hasOneColour ? `#${content.toString('hex', palette + 4, palette + 7)}` : undefined,
+  }
 }
 
 describe('installing Whenly', () => {
@@ -57,7 +62,7 @@ describe('installing Whenly', () => {
       const address = new URL(src, ORIGIN + link)
       assert.equal(address.origin, ORIGIN)
       assert.equal(type, 'image/png')
-      assert.equal(await pictureSize(browser, address.pathname), sizes)
+      assert.equal((await openPicture(browser, address.pathname)).size, sizes)
     }
   })
 
@@ -72,13 +77,14 @@ describe('installing Whenly', () => {
     const page = await textOf(browser.get('/'))
 
     const [icon = ''] = linksOn(page, 'apple-touch-icon')
-    assert.equal(await pictureSize(browser, icon), '180x180')
+    assert.equal((await openPicture(browser, icon)).size, '180x180')
     assert.match(page, /<meta name="apple-mobile-web-app-status-bar-style" content="black">/)
     const screens = [...page.matchAll(/<link rel="apple-touch-startup-image" media="\(device-width: (\d+)px\) and \(device-height: (\d+)px\) and \(-webkit-device-pixel-ratio: (\d)\)[^"]*" href="([^"]*)"/g)]
     assert.ok(screens.length > 0, 'the page links launch screens')
     // iPhones ignore a launch screen that doesn't fill theirs exactly, and show a white one.
     for (const [, width, height, ratio, path = ''] of screens) {
-      assert.equal(await pictureSize(browser, path), `${Number(width) * Number(ratio)}x${Number(height) * Number(ratio)}`)
+      const size = `${Number(width) * Number(ratio)}x${Number(height) * Number(ratio)}`
+      assert.deepEqual(await openPicture(browser, path), { size, onlyColour: '#132019' })
     }
   })
 
