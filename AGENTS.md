@@ -16,6 +16,7 @@ Guidelines for AI agents working in this repository.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) with a short subject line.
 - Format: `<type>(<optional scope>): <description>`
 - Common types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`
+- The type decides the next version, and `feat` and `fix` subjects become public release notes. Use `feat` when someone can do something new, `fix` when something wrong is now right, and add `!` when someone has to act or relearn. Everything else is a type that moves nothing. See `docs/adr/0002-versions-say-who-has-to-notice.md`.
 
 Examples:
 

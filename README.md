@@ -68,6 +68,12 @@ After the checks pass on `main`, the workflow asks [Dokploy](https://dokploy.com
 
 Whenly's data is in the service's `data` volume and survives deployments. Compose stops the old container before it starts the new one, so expect a few seconds of downtime.
 
+## Publish a release
+
+Every merge to `main` goes live, whether it's released or not. A pull request named "chore(main): release …" collects what changed since the last release and works out the next version from the commit types. Merge it to publish the release on GitHub. The version is at the bottom of "Your polls".
+
+This needs one GitHub setting: under **Settings → Actions → General**, allow GitHub Actions to create and approve pull requests.
+
 ## Run it locally
 
 You need Node.js 24 and [pnpm](https://pnpm.io).

@@ -1,0 +1,28 @@
+name: Release
+
+# Keeps one pull request open with the next Version and what changed since the last Release.
+# Merging it publishes the Release. Deploying is separate: see checks.yml.
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  release:
+    name: Prepare or publish the Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # GitHub runs no checks on the pull request this opens. They run once it's merged.
+      - uses: googleapis/release-please-action@v5
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

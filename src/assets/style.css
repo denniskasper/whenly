@@ -186,6 +186,11 @@ button {
   color: var(--muted);
   font-size: 0.875rem;
 }
+.version {
+  margin: 1.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
 .primary + .secondary,
 .secondary + .secondary,
 .secondary + form,
