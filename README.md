@@ -2,7 +2,7 @@
 
 A small, self-hosted way to find a date with friends. Create a poll with a few days, share the link, and everyone says which ones work. Friends need no account or password.
 
-Whenly is in early development: you can create, edit, close and delete polls, share their links, vote, change your vote and delete votes. The [first version](https://github.com/denniskasper/whenly/issues/1) is planned in the issues.
+You create, edit, close and delete polls. Friends vote and can change their vote later from the same browser. If someone switches phones, delete their vote and they can vote again.
 
 ## Settings
 
