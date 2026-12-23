@@ -1,3 +1,4 @@
+import type { OptionAnswers } from './assets/results.js'
 import { firstText, tooLong, type FormFields } from './form.ts'
 import type { Poll, PollOption } from './polls.ts'
 
@@ -37,13 +38,21 @@ export function readVoteDraft(fields: FormFields, options: PollOption[]): VoteDr
   return { name: firstText(fields['name']), answers }
 }
 
+/** The Answers to each Option of a Poll, in the order of the Options. */
+export function answersByOption({ options, votes }: Poll): OptionAnswers[] {
+  return options.map(({ id }) => {
+    const names = (answer: Answer) => votes.filter(({ answers }) => answers.get(id) === answer).map(({ name }) => name)
+    return { yes: names('yes'), no: names('no'), voteCount: votes.length }
+  })
+}
+
 /** What a friend has to fix, in the words they get to read. */
 export type VoteProblems = {
   name?: string
-  /** The ids of the Options without an Answer. */
-  unanswered: Set<number>
+  /** Whether Answers are missing. */
+  isIncomplete?: boolean
   /** About something other than what the friend entered. */
-  saving?: string
+  general?: string
 }
 
 export function isFull({ votes }: Poll): boolean {
@@ -55,15 +64,14 @@ export const FULL_POLL = `This poll is full. It already has ${LIMITS.mostVotes} 
 /** Checks a Vote against the rules of its Poll. Returns nothing when it can be cast. */
 export function findVoteProblems({ name, answers }: VoteDraft, poll: Poll): VoteProblems | undefined {
   // Nothing the friend enters would help, so don't ask for changes.
-  if (isFull(poll)) return { unanswered: new Set(), saving: FULL_POLL }
+  if (isFull(poll)) return { general: FULL_POLL }
 
-  const unanswered = poll.options.map(({ id }) => id).filter((id) => !answers.has(id))
-  const problems: VoteProblems = { unanswered: new Set(unanswered) }
+  const problems: VoteProblems = { isIncomplete: poll.options.some(({ id }) => !answers.has(id)) }
 
   const sameName = poll.votes.find((vote) => nameKey(vote.name) === nameKey(name))
   if (name === '') problems.name = 'Enter your name.'
   else if (name.length > LIMITS.nameLength) problems.name = tooLong('your name', name, LIMITS.nameLength)
   else if (sameName) problems.name = `Someone already voted as ${sameName.name}. Enter a different name.`
 
-  return problems.name || unanswered.length > 0 ? problems : undefined
+  return problems.name || problems.isIncomplete ? problems : undefined
 }

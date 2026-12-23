@@ -17,6 +17,10 @@ export function temporaryDirectory(t: TestContext): string {
   return directory
 }
 
+export async function textOf(response: Response | Promise<Response>): Promise<string> {
+  return (await response).text()
+}
+
 /** Starts Whenly on a temporary database, with a clock that only moves when told to. */
 export function startApp(t: TestContext, overrides: Partial<AppConfig> = {}) {
   let time = Date.parse('2026-03-01T12:00:00Z')

@@ -1,9 +1,9 @@
 import { html } from 'hono/html'
 import { assetPath } from './assets.ts'
 import { formatDay } from './assets/dates.js'
-import { describeResults } from './assets/results.js'
+import { describeResults, describeUnanswered } from './assets/results.js'
 import type { Option, Poll, PollDraft, PollOption, PollProblems, PollSummary } from './polls.ts'
-import { answerField, type Answer, type VoteDraft, type VoteProblems } from './votes.ts'
+import { answerField, answersByOption, type Answer, type VoteDraft, type VoteProblems } from './votes.ts'
 
 type Html = ReturnType<typeof html>
 
@@ -137,29 +137,22 @@ export function pollPage(
   poll: Poll,
   currentYear: number,
   draft = EMPTY_VOTE,
-  problems: VoteProblems = { unanswered: new Set() },
+  problems: VoteProblems = {},
 ): Html {
+  const unanswered = problems.isIncomplete ? describeUnanswered(poll.options.map(({ id }) => draft.answers.has(id))) : []
   return page(
     html`${pollIntroduction(poll)}
 <form method="post" action="/polls/${poll.id}" id="vote" novalidate>
-${optionBands(poll, currentYear, (option) => answerButtons(option, currentYear, draft.answers.get(option.id), unansweredText(option, problems)))}
+${optionBands(poll, currentYear, (option, index) => answerButtons(option, currentYear, draft.answers.get(option.id), unanswered[index]))}
 <label for="name">Your name</label>
 <input id="name" name="name" autocomplete="given-name" value="${draft.name}"${invalid('name-problem', problems.name)}>
 ${problemText('name-problem', problems.name)}
-${problems.saving ? html`<p class="problem" role="alert" tabindex="-1" autofocus>${problems.saving}</p>` : ''}
+${problems.general ? html`<p class="problem" role="alert" tabindex="-1" autofocus>${problems.general}</p>` : ''}
 <p class="problem" role="alert" id="offline" hidden>You’re offline, so your vote isn’t saved yet. Try again once you’re connected.</p>
 <button class="primary">Save vote</button>
 </form>`,
     'vote.js',
   )
-}
-
-/** The first Option without an Answer also says how many there are, because that's where the browser moves to. */
-function unansweredText({ id }: PollOption, { unanswered }: VoteProblems): string | undefined {
-  if (!unanswered.has(id)) return undefined
-  const [first] = unanswered
-  if (id !== first) return 'Answer this option too.'
-  return `Answer every option to save. ${unanswered.size === 1 ? '1 is' : `${unanswered.size} are`} left.`
 }
 
 /** The Poll without its form, for a browser that can't vote in it, with the reason. */
@@ -175,15 +168,13 @@ ${description ? html`<p class="lede description">${description}</p>` : ''}`
 }
 
 /** Every Option with its result, followed by whatever else belongs in its band. */
-function optionBands({ options, votes }: Poll, currentYear: number, controls?: (option: PollOption) => Html): Html {
-  const names = (optionId: number, answer: Answer) =>
-    votes.filter(({ answers }) => answers.get(optionId) === answer).map(({ name }) => name)
-  const votesByOption = options.map(({ id }) => ({ yes: names(id, 'yes'), no: names(id, 'no'), votes: votes.length }))
-  const results = describeResults(votesByOption)
+function optionBands(poll: Poll, currentYear: number, controls?: (option: PollOption, index: number) => Html): Html {
+  const answers = answersByOption(poll)
+  const results = describeResults(answers)
   return html`<div class="bands" id="options">
-${options.map((option, index) => {
+${poll.options.map((option, index) => {
   const { leads, tag, count, fill, yes, no } = results[index]!
-  return html`<section class="band option${leads ? ' leads' : ''}" data-votes="${JSON.stringify(votesByOption[index])}">
+  return html`<section class="band option${leads ? ' leads' : ''}" data-answers="${JSON.stringify(answers[index])}">
 <svg class="fill" aria-hidden="true"><rect width="${fill}" height="100%"/></svg>
 <div class="result">
 <div><h2>${formatDay(option.day, currentYear)}</h2>
@@ -192,7 +183,7 @@ ${option.note ? html`<p class="note">${option.note}</p>` : ''}</div>
 </div>
 <p class="names" data-names="yes">${yes}</p>
 <p class="names" data-names="no">${no}</p>
-${controls ? controls(option) : ''}
+${controls ? controls(option, index) : ''}
 </section>
 `
 })}

@@ -111,7 +111,7 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
       storage.addVote(poll.id, draft, secretHash, now())
     } catch (error) {
       console.error(error)
-      const failure = { unanswered: new Set<number>(), saving: 'Your vote couldn’t be saved. Try again.' }
+      const failure = { general: 'Your vote couldn’t be saved. Try again.' }
       return c.html(pollPage(poll, currentYear(), draft, failure), 500)
     }
     giveSecret(c, poll.id, secret)

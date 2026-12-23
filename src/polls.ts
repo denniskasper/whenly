@@ -28,11 +28,8 @@ export type PollDraft = {
 
 export type PollOption = Option & { id: number }
 
-export type Poll = {
+export type Poll = Omit<PollDraft, 'options'> & {
   id: string
-  title: string
-  /** Empty when there is none. */
-  description: string
   options: PollOption[]
   /** In the order in which they were cast. */
   votes: Vote[]

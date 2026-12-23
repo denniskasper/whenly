@@ -1,16 +1,12 @@
 import assert from 'node:assert/strict'
 import { describe, it, type TestContext } from 'node:test'
-import { Browser, DAY, startApp, type OptionEntry } from './helpers.ts'
+import { Browser, DAY, startApp, textOf, type OptionEntry } from './helpers.ts'
 
 async function signedIn(t: TestContext) {
   const app = startApp(t)
   const organizer = new Browser(app)
   await organizer.signIn()
   return { app, organizer }
-}
-
-async function textOf(response: Response | Promise<Response>): Promise<string> {
-  return (await response).text()
 }
 
 /** The headings and Notes of the bands on a page, in order. */

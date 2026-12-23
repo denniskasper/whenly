@@ -5,7 +5,7 @@ import { join } from 'node:path'
 // eslint-disable-next-line no-restricted-imports
 import { DatabaseSync } from 'node:sqlite'
 import { describe, it, type TestContext } from 'node:test'
-import { Browser, startApp, temporaryDirectory, type OptionEntry } from './helpers.ts'
+import { Browser, startApp, temporaryDirectory, textOf, type OptionEntry } from './helpers.ts'
 
 const THREE_OPTIONS: OptionEntry[] = [
   ['2026-03-14', 'brunch'],
@@ -25,10 +25,6 @@ async function startPoll(t: TestContext, { options = THREE_OPTIONS, databasePath
   }
   const results = async () => resultsOn(await textOf(new Browser(app).get(path)))
   return { app, organizer, path, vote, results }
-}
-
-async function textOf(response: Response | Promise<Response>): Promise<string> {
-  return (await response).text()
 }
 
 /** What the bands of a Poll page say, in order. */
@@ -60,6 +56,30 @@ describe('voting', () => {
       { count: '0 of 2', yes: '0 yes', no: '2 no: Kim, Alex', fill: '0%', leads: false },
       { count: '1 of 2', yes: '1 yes: Kim', no: '1 no: Alex', fill: '50%', leads: false },
     ])
+  })
+
+  it('accepts a name of exactly 40 characters', async (t) => {
+    const { vote, results } = await startPoll(t)
+    await vote('x'.repeat(40), 'yes', 'no', 'no')
+
+    assert.equal((await results())[0]?.count, '1 of 1')
+  })
+
+  it('accepts a name from another Poll', async (t) => {
+    const { app, organizer, path, vote } = await startPoll(t)
+    await vote('Kim', 'yes', 'no', 'no')
+
+    assert.equal((await new Browser(app).vote(await organizer.createPoll(), 'Kim', ['yes', 'no'])).status, 303)
+    assert.equal((await new Browser(app).vote(path, 'Kim', ['yes', 'no', 'no'])).status, 422)
+  })
+
+  it('shows a name as plain text', async (t) => {
+    const { app, path, vote } = await startPoll(t)
+    await vote('"><b>Kim</b>', 'yes', 'no', 'no')
+
+    const page = await textOf(new Browser(app).get(path))
+    assert.match(page, /&lt;b&gt;Kim/)
+    assert.doesNotMatch(page, /<b>/)
   })
 })
 
@@ -138,21 +158,6 @@ describe('a Vote with a problem', () => {
     })
   }
 
-  it('is accepted with a name of exactly 40 characters', async (t) => {
-    const { vote, results } = await startPoll(t)
-    await vote('x'.repeat(40), 'yes', 'no', 'no')
-
-    assert.equal((await results())[0]?.count, '1 of 1')
-  })
-
-  it('may use a name from another Poll', async (t) => {
-    const { app, organizer, path, vote } = await startPoll(t)
-    await vote('Kim', 'yes', 'no', 'no')
-
-    assert.equal((await new Browser(app).vote(await organizer.createPoll(), 'Kim', ['yes', 'no'])).status, 303)
-    assert.equal((await new Browser(app).vote(path, 'Kim', ['yes', 'no', 'no'])).status, 422)
-  })
-
   it('is refused when the Poll already has 50', async (t) => {
     const { app, path, vote, results } = await startPoll(t)
     for (let number = 1; number < 50; number++) await vote(`Friend ${number}`, 'yes', 'no', 'no')
@@ -198,15 +203,6 @@ describe('a Vote with a problem', () => {
     const forged = await new Browser(app).post(path, { name: 'Kim' }, { 'sec-fetch-site': 'cross-site' })
     assert.equal(forged.status, 403)
   })
-
-  it('shows a name as plain text', async (t) => {
-    const { app, path, vote } = await startPoll(t)
-    await vote('"><b>Kim</b>', 'yes', 'no', 'no')
-
-    const page = await textOf(new Browser(app).get(path))
-    assert.match(page, /&lt;b&gt;Kim/)
-    assert.doesNotMatch(page, /<b>/)
-  })
 })
 
 describe('the browser that voted', () => {
@@ -249,6 +245,7 @@ describe('the browser that voted', () => {
     const response = await new Browser(app).vote(path, 'Kim', ['yes', 'no', 'yes'])
     const [, secret = ''] = /=([^;]*)/.exec(response.headers.getSetCookie()[0] ?? '') ?? []
 
+    // No page shows what is stored, so only the file itself can tell.
     const stored = readFileSync(databasePath)
     assert.ok(stored.includes('Kim'))
     assert.ok(secret && !stored.includes(secret))

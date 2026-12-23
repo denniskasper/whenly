@@ -2,6 +2,7 @@
 // page is what gets sent, including Options that came back from the server with a problem.
 
 import { formatDay, MONTHS } from './dates.js'
+import { element } from './element.js'
 
 const options = element('options')
 const blank = /** @type {HTMLTemplateElement} */ (element('new-option'))
@@ -169,11 +170,4 @@ function toDay(date) {
 function monthOf(day) {
   const [year = 0, month = 1] = day.split('-').map(Number)
   return { year, month: month - 1 }
-}
-
-/** @param {string} id */
-function element(id) {
-  const found = document.getElementById(id)
-  if (!found) throw new Error(`The page has no element "${id}".`)
-  return found
 }

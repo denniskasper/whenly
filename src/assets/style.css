@@ -202,6 +202,9 @@ a.band:focus-visible {
 .band .problem {
   margin-top: 0.5rem;
 }
+.problem:empty {
+  display: none;
+}
 .row {
   display: flex;
   align-items: center;
@@ -287,10 +290,11 @@ fieldset label {
   font-size: 1rem;
 }
 /* The real radio button lies invisibly on top, so taps and keys work without JavaScript. */
-fieldset input {
+.option input {
   position: absolute;
   inset: 0;
   height: 100%;
+  min-height: 0;
   margin: 0;
   opacity: 0;
   cursor: pointer;

@@ -1,6 +1,7 @@
 // Updates the bands on the Poll page while someone answers. Voting itself is a plain form.
 
-import { describeResults } from './results.js'
+import { element } from './element.js'
+import { describeResults, describeUnanswered } from './results.js'
 
 const form = /** @type {HTMLFormElement} */ (element('vote'))
 const name = /** @type {HTMLInputElement} */ (element('name'))
@@ -8,9 +9,12 @@ const offline = element('offline')
 
 const bands = [...form.querySelectorAll('.option')].map((band) => ({
   band,
-  /** @type {import('./results.js').OptionVotes} */
-  saved: JSON.parse(band.getAttribute('data-votes') ?? ''),
+  /** @type {import('./results.js').OptionAnswers} */
+  saved: JSON.parse(band.getAttribute('data-answers') ?? ''),
 }))
+
+/** Far longer than a double tap, but short enough to try again after stopping a slow request. */
+const RESEND_MILLISECONDS = 5000
 
 let sending = false
 
@@ -21,7 +25,10 @@ form.addEventListener('submit', (event) => {
   offline.hidden = navigator.onLine
   // A second tap would send the Vote again, and then its own name is already taken.
   if (sending || !navigator.onLine) event.preventDefault()
-  else sending = true
+  else {
+    sending = true
+    setTimeout(() => (sending = false), RESEND_MILLISECONDS)
+  }
 })
 
 // Coming back to this page can bring back its earlier state, including the Answers.
@@ -40,10 +47,11 @@ function update() {
       return {
         yes: answer === 'yes' ? [...saved.yes, me] : saved.yes,
         no: answer === 'no' ? [...saved.no, me] : saved.no,
-        votes: answer ? saved.votes + 1 : saved.votes,
+        voteCount: answer ? saved.voteCount + 1 : saved.voteCount,
       }
     }),
   )
+  const unanswered = describeUnanswered(answers.map(Boolean))
   bands.forEach(({ band }, index) => {
     const result = results[index]
     if (!result) return
@@ -53,8 +61,8 @@ function update() {
     setText(band, '.tag', result.tag)
     setText(band, '[data-names=yes]', result.yes)
     setText(band, '[data-names=no]', result.no)
-    const problem = band.querySelector('.problem')
-    if (problem instanceof HTMLElement && answers[index]) problem.hidden = true
+    // Only there after trying to save too early.
+    setText(band, '.problem', unanswered[index] ?? '')
   })
 }
 
@@ -65,12 +73,6 @@ function update() {
  */
 function setText(band, selector, text) {
   const found = band.querySelector(selector)
-  if (found) found.textContent = text
-}
-
-/** @param {string} id */
-function element(id) {
-  const found = document.getElementById(id)
-  if (!found) throw new Error(`The page has no element "${id}".`)
-  return found
+  // Screen readers read a problem out again whenever it's set.
+  if (found && found.textContent !== text) found.textContent = text
 }
