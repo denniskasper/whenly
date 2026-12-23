@@ -22,11 +22,15 @@ The container image already sets `DATABASE_PATH`, `HOST` and `PORT`. Changing th
 ```sh
 docker build --tag whenly .
 docker run --detach --name whenly --restart unless-stopped \
+  --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --pids-limit 100 --memory 256m \
   --env WHENLY_PASSWORD='<PASSWORD>' \
   --volume whenly-data:/data \
   --publish 127.0.0.1:3000:3000 \
   whenly
 ```
+
+Whenly runs with as few rights as it needs: apart from its volume, it can't write anywhere.
 
 Everything Whenly stores is in the `whenly-data` volume, so it survives restarts and updates. To update, build the image again, remove the old container with `docker rm --force whenly`, then start a new one. Never run two containers on the same volume.
 
