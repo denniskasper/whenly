@@ -35,9 +35,11 @@ export function startApp(t: TestContext, overrides: Partial<AppConfig> = {}) {
   }
 }
 
-type PollEntry = { title?: string; description?: string; options?: [day: string, note: string][] }
+export type OptionEntry = [day: string, note: string]
 
-const TWO_OPTIONS: [string, string][] = [
+type PollEntry = { title?: string; description?: string; options?: OptionEntry[] }
+
+const TWO_OPTIONS: OptionEntry[] = [
   ['2026-03-14', ''],
   ['2026-03-15', ''],
 ]

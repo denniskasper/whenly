@@ -8,8 +8,8 @@ const blank = /** @type {HTMLTemplateElement} */ (element('new-option'))
 const previous = /** @type {HTMLButtonElement} */ (element('previous-month'))
 const next = /** @type {HTMLButtonElement} */ (element('next-month'))
 
-const now = new Date()
-const today = toDay(now.getFullYear(), now.getMonth(), now.getDate())
+let now = new Date()
+let today = toDay(now)
 
 // Opens on the first proposed month, which matters when the form comes back with a problem.
 const firstDay = proposedDays()[0] ?? today
@@ -50,6 +50,17 @@ options.addEventListener('keydown', (event) => {
   event.target.blur()
 })
 
+// The page may have been open since yesterday.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || toDay(new Date()) === today) return
+  now = new Date()
+  today = toDay(now)
+  const current = monthOf(today)
+  if (new Date(shown.year, shown.month) < new Date(current.year, current.month)) shown = current
+  drawMonth()
+  update()
+})
+
 element('calendar').hidden = false
 drawMonth()
 update()
@@ -72,14 +83,13 @@ function drawMonth() {
   element('month').textContent = `${MONTHS[month]} ${year}`
 
   // Weeks start on Monday. Weeks that are entirely over are left out.
-  const daysSinceMonday = (now.getDay() + 6) % 7
-  const first = isCurrent ? Math.max(1, now.getDate() - daysSinceMonday) : 1
+  const first = isCurrent ? Math.max(1, now.getDate() - daysSinceMonday(now)) : 1
   const last = new Date(year, month + 1, 0).getDate()
-  const gaps = (new Date(year, month, first).getDay() + 6) % 7
+  const gaps = daysSinceMonday(new Date(year, month, first))
 
   const cells = Array.from({ length: gaps }, () => document.createElement('span'))
   for (let date = first; date <= last; date++) {
-    const day = toDay(year, month, date)
+    const day = toDay(new Date(year, month, date))
     const button = document.createElement('button')
     button.type = 'button'
     button.dataset['day'] = day
@@ -141,13 +151,18 @@ function field(band, name) {
   return input
 }
 
-/**
- * @param {number} year
- * @param {number} month From 0, like Date.
- * @param {number} date
- */
-function toDay(year, month, date) {
-  return [year, String(month + 1).padStart(2, '0'), String(date).padStart(2, '0')].join('-')
+/** @param {Date} date */
+function daysSinceMonday(date) {
+  return (date.getDay() + 6) % 7
+}
+
+/** @param {Date} date */
+function toDay(date) {
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-')
 }
 
 /** @param {string} day */

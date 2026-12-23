@@ -1,7 +1,7 @@
 import { html } from 'hono/html'
 import { assetPath } from './assets.ts'
 import { formatDay } from './assets/dates.js'
-import { LIMITS, type Option, type Poll, type PollDraft, type PollProblems, type PollSummary } from './polls.ts'
+import type { Option, Poll, PollDraft, PollProblems, PollSummary } from './polls.ts'
 
 type Html = ReturnType<typeof html>
 
@@ -57,6 +57,7 @@ function pollBand({ id, title, optionCount }: PollSummary): Html {
 `
 }
 
+// The fields have no maxlength: browsers would cut off pasted text without saying so.
 const EMPTY_DRAFT: PollDraft = { title: '', description: '', options: [] }
 
 export function newPollPage(currentYear: number, draft = EMPTY_DRAFT, problems: PollProblems = { notes: new Map() }): Html {
@@ -64,10 +65,10 @@ export function newPollPage(currentYear: number, draft = EMPTY_DRAFT, problems: 
     html`<h1>New poll</h1>
 <form method="post" action="/polls/new" novalidate>
 <label for="title">Title</label>
-<input id="title" name="title" maxlength="${LIMITS.titleLength}" autocomplete="off" value="${draft.title}"${invalid('title-problem', problems.title)}>
+<input id="title" name="title" autocomplete="off" value="${draft.title}"${invalid('title-problem', problems.title)}>
 ${problemText('title-problem', problems.title)}
 <label for="description">Description (optional)</label>
-<textarea id="description" name="description" rows="2" maxlength="${LIMITS.descriptionLength}"${invalid('description-problem', problems.description)}>${draft.description}</textarea>
+<textarea id="description" name="description" rows="2"${invalid('description-problem', problems.description)}>${draft.description}</textarea>
 ${problemText('description-problem', problems.description)}
 <noscript><p class="problem">The calendar needs JavaScript. Turn it on to pick days.</p></noscript>
 <div id="calendar" role="group" aria-label="Days to propose" hidden>
@@ -99,7 +100,7 @@ function optionFields(option: Option | undefined, currentYear: number, problemId
   return html`<div class="band" role="group" aria-label="${day}">
 <div class="row"><h2>${day}</h2><button type="button" class="quiet" data-action="remove">Remove</button></div>
 <input type="hidden" name="day" value="${option?.day ?? ''}">
-<input name="note" maxlength="${LIMITS.noteLength}" autocomplete="off" enterkeyhint="done" aria-label="Note" placeholder="Add a note, like “from 19:00”" value="${option?.note ?? ''}"${invalid(problemId, problem)}>
+<input name="note" autocomplete="off" enterkeyhint="done" aria-label="Note" placeholder="Add a note, like “from 19:00”" value="${option?.note ?? ''}"${invalid(problemId, problem)}>
 ${problemText(problemId, problem)}
 <button type="button" class="quiet" data-action="repeat">Add this day again</button>
 </div>

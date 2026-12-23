@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it, type TestContext } from 'node:test'
-import { Browser, DAY, startApp } from './helpers.ts'
+import { Browser, DAY, startApp, type OptionEntry } from './helpers.ts'
 
 async function signedIn(t: TestContext) {
   const app = startApp(t)
@@ -116,7 +116,7 @@ describe('the Poll page', () => {
       description: '<img src=x onerror=alert(1)>',
       options: [
         ['2026-03-14', '<script>note</script>'],
-        ['2026-03-15', '"quoted" & more'],
+        ['2026-03-15', ''],
       ],
     })
 
@@ -125,6 +125,9 @@ describe('the Poll page', () => {
       assert.doesNotMatch(page, /<b>|<img|<script>note/)
     }
     assert.match(await textOf(organizer.get(path)), /&lt;script&gt;note/)
+
+    const returned = await textOf(organizer.submitPoll({ options: [['2026-03-14', '"onfocus="alert(1)']] }))
+    assert.match(returned, /value="&quot;onfocus=&quot;alert\(1\)"/)
   })
 
   it('keeps the title out of the page title that chat previews read', async (t) => {
@@ -137,7 +140,7 @@ describe('the Poll page', () => {
 })
 
 describe('"Your polls"', () => {
-  it('lists every Poll, newest first, with its numbers of Votes and Options', async (t) => {
+  it('lists every Poll, newest first, with its number of Options', async (t) => {
     const { app, organizer } = await signedIn(t)
     const older = await organizer.createPoll({ title: 'Picnic' })
     app.advance(DAY)
@@ -180,12 +183,12 @@ describe('a New poll form with a problem', () => {
       ['2026-03-14', 'brunch'],
       ['2026-03-14', 'dinner'],
       ['2027-01-02', ''],
-    ] as [string, string][],
+    ] satisfies OptionEntry[],
   }
   const days = (count: number) =>
-    Array.from({ length: count }, (_, index): [string, string] => [`2026-05-${String(index + 1).padStart(2, '0')}`, ''])
+    Array.from({ length: count }, (_, index): OptionEntry => [`2026-05-${String(index + 1).padStart(2, '0')}`, ''])
 
-  const refused: [string, Partial<typeof entry>, RegExp][] = [
+  const refused: [string, Parameters<Browser['submitPoll']>[0], RegExp][] = [
     ['no title', { title: '' }, /Enter a title/],
     ['only spaces as title', { title: '   ' }, /Enter a title/],
     ['no Options', { options: [] }, /Add at least 2 options/],
@@ -220,6 +223,12 @@ describe('a New poll form with a problem', () => {
     assert.deepEqual(values('day'), ['2026-03-14', '2026-03-14', '2027-01-02'])
     assert.deepEqual(values('note'), ['brunch', 'dinner', ''])
     assert.deepEqual(bands(form), ['Sat 14 March', 'Sat 14 March', 'Sat 2 January 2027'])
+  })
+
+  it('does not let the browser silently cut off text that is too long', async (t) => {
+    const { organizer } = await signedIn(t)
+
+    assert.doesNotMatch(await textOf(organizer.get('/polls/new')), /maxlength/)
   })
 
   it('is accepted at exactly the limits', async (t) => {

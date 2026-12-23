@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { isDay } from './assets/dates.js'
 
-export const LIMITS = {
+const LIMITS = {
   titleLength: 100,
   descriptionLength: 1000,
   noteLength: 60,
