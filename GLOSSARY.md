@@ -1,0 +1,41 @@
+# Whenly
+
+Whenly helps a group of friends find a date. One person proposes dates, everyone else says which ones work.
+
+## Language
+
+**Organizer**:
+The one person who runs this Whenly installation and creates and manages every **Poll**.
+_Avoid_: Admin, user, owner, host
+
+**Poll**:
+A question to a group of friends about when something should happen, made up of two or more **Options**. Anyone who has its link can see it and vote.
+_Avoid_: Event, survey, meeting
+
+**Option**:
+One proposed day in a **Poll**, with an optional **Note**. The same day can be proposed more than once with different **Notes**.
+_Avoid_: Slot, time slot, date (when the **Option** is meant)
+
+**Note**:
+Free text on an **Option**, such as "from 19:00" or "brunch". It is for people to read and carries no meaning for Whenly.
+_Avoid_: Time, comment
+
+**Participant**:
+A friend who has voted in a **Poll**, known only by a name that is unique within that **Poll**. The same friend in two **Polls** is two unrelated **Participants**.
+_Avoid_: User, account, voter, guest
+
+**Vote**:
+All the **Answers** one **Participant** gives in one **Poll**.
+_Avoid_: Response, submission; "vote" for a single **Answer**
+
+**Answer**:
+A **Participant's** yes or no to one **Option**. There is no maybe, and a missing **Answer** is never treated as a no.
+_Avoid_: Vote, choice
+
+**Closed Poll**:
+A **Poll** that takes no more **Votes** because the **Organizer** has picked its **Final Option**. The **Organizer** can reopen it.
+_Avoid_: Finished, expired, archived
+
+**Final Option**:
+The **Option** the **Organizer** picked when closing a **Poll**: when it is actually happening.
+_Avoid_: Winner, result
