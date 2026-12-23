@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 // Only to prepare a database file that the current version of Whenly can't create itself.
 // eslint-disable-next-line no-restricted-imports
@@ -9,7 +9,7 @@ import { describe, it } from 'node:test'
 import { Browser, startApp, temporaryDirectory } from './helpers.ts'
 
 describe('database', () => {
-  it('is created on start, along with its directory, and reused by the next start', async (t) => {
+  it('is created on start, along with its directory, and can be opened by the next start', async (t) => {
     const databasePath = join(temporaryDirectory(t), 'not', 'there', 'whenly.db')
 
     const first = startApp(t, { databasePath })
@@ -38,6 +38,22 @@ describe('database', () => {
 })
 
 describe('health check', () => {
+  const losses: [string, (databasePath: string) => void][] = [
+    ['deleted', (databasePath) => rmSync(databasePath)],
+    ['emptied', (databasePath) => truncateSync(databasePath)],
+  ]
+  for (const [loss, lose] of losses) {
+    it(`fails when the database was ${loss} while running`, async (t) => {
+      const databasePath = join(temporaryDirectory(t), 'whenly.db')
+      const browser = new Browser(startApp(t, { databasePath }))
+      assert.equal((await browser.get('/health')).status, 200)
+
+      lose(databasePath)
+
+      assert.equal((await browser.get('/health')).status, 503)
+    })
+  }
+
   it('fails when the database cannot be reached', async (t) => {
     const app = startApp(t)
     app.close()

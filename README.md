@@ -40,11 +40,15 @@ You need Node.js 24 and [pnpm](https://pnpm.io).
 
 ```sh
 pnpm install
-echo "WHENLY_PASSWORD='<PASSWORD>'" > .env
-pnpm dev
 ```
 
-Then open <http://localhost:3000>. Safari refuses to keep you signed in without HTTPS, so use another browser locally.
+Create a file named `.env`, which git ignores, with this line:
+
+```sh
+WHENLY_PASSWORD='<PASSWORD>'
+```
+
+Run `pnpm dev`, then open <http://localhost:3000>. Safari refuses to keep you signed in without HTTPS, so use another browser locally.
 
 Before you commit, run the same checks as the pull requests:
 

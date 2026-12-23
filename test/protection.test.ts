@@ -3,11 +3,11 @@ import { describe, it } from 'node:test'
 import { Browser, startApp } from './helpers.ts'
 
 describe('requests that change data', () => {
-  const refused: [string, Record<string, string>][] = [
+  const refused: [string, Record<string, string | null>][] = [
     ['another site', { origin: 'https://elsewhere.example', 'sec-fetch-site': 'cross-site' }],
     ['a sibling subdomain', { origin: 'https://other.whenly.example', 'sec-fetch-site': 'same-site' }],
-    ['another site in a browser without fetch metadata', { origin: 'https://elsewhere.example', 'sec-fetch-site': '' }],
-    ['a page that hides its origin', { origin: 'null', 'sec-fetch-site': '' }],
+    ['another site in a browser without fetch metadata', { origin: 'https://elsewhere.example', 'sec-fetch-site': null }],
+    ['a page that hides its origin', { origin: 'null', 'sec-fetch-site': null }],
   ]
   for (const [source, headers] of refused) {
     it(`are refused when they come from ${source}`, async (t) => {
@@ -15,14 +15,14 @@ describe('requests that change data', () => {
       await browser.signIn()
 
       assert.equal((await browser.post('/sign-out', {}, headers)).status, 403)
-      assert.match(await (await browser.get('/')).text(), /Your polls/)
+      assert.equal(await browser.isSignedIn(), true)
     })
   }
 
   it('are accepted from Whenly itself in a browser without fetch metadata', async (t) => {
     const browser = new Browser(startApp(t))
 
-    assert.equal((await browser.post('/sign-out', {}, { 'sec-fetch-site': '' })).status, 303)
+    assert.equal((await browser.post('/sign-out', {}, { 'sec-fetch-site': null })).status, 303)
   })
 
   it('are accepted from Whenly behind a proxy that ends HTTPS', async (t) => {

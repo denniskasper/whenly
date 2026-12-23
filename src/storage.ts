@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
@@ -29,8 +29,8 @@ export function openStorage(path: string) {
   return {
     isReachable: (): boolean => {
       try {
-        schemaVersion(database)
-        return true
+        // A deleted file stays readable through the open connection, and an emptied one has version 0.
+        return existsSync(path) && schemaVersion(database) === MIGRATIONS.length
       } catch {
         return false
       }

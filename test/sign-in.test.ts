@@ -14,10 +14,6 @@ describe('front page', () => {
   })
 })
 
-async function isSignedIn(browser: Browser): Promise<boolean> {
-  return (await (await browser.get('/')).text()).includes('Your polls')
-}
-
 describe('signing in', () => {
   it('shows an empty list of Polls and a way to sign out', async (t) => {
     const browser = new Browser(startApp(t))
@@ -41,14 +37,14 @@ describe('signing in', () => {
     const page = await response.text()
     assert.match(page, /That password is wrong/)
     assert.match(page, /type="password"/)
-    assert.equal(await isSignedIn(browser), false)
+    assert.equal(await browser.isSignedIn(), false)
   })
 
   it('refuses a sign-in without a password', async (t) => {
     const browser = new Browser(startApp(t))
 
     assert.equal((await browser.post('/sign-in')).status, 401)
-    assert.equal(await isSignedIn(browser), false)
+    assert.equal(await browser.isSignedIn(), false)
   })
 
   it('keeps the session in a cookie that scripts and other sites cannot use', async (t) => {
@@ -80,7 +76,7 @@ describe('session', () => {
 
     assert.equal(response.status, 303)
     assert.equal(response.headers.get('location'), '/')
-    assert.equal(await isSignedIn(browser), false)
+    assert.equal(await browser.isSignedIn(), false)
   })
 
   it('lasts 90 days', async (t) => {
@@ -89,24 +85,24 @@ describe('session', () => {
     await browser.signIn()
 
     app.advance(90 * DAY - 1)
-    assert.equal(await isSignedIn(browser), true)
+    assert.equal(await browser.isSignedIn(), true)
 
     app.advance(1)
-    assert.equal(await isSignedIn(browser), false)
+    assert.equal(await browser.isSignedIn(), false)
   })
 
   it('survives a restart with the same password', async (t) => {
     const browser = new Browser(startApp(t))
     await browser.signIn()
 
-    assert.equal(await isSignedIn(browser.visiting(startApp(t))), true)
+    assert.equal(await browser.visiting(startApp(t)).isSignedIn(), true)
   })
 
   it('ends when the password changes', async (t) => {
     const browser = new Browser(startApp(t))
     await browser.signIn()
 
-    assert.equal(await isSignedIn(browser.visiting(startApp(t, { password: 'a new password' }))), false)
+    assert.equal(await browser.visiting(startApp(t, { password: 'a new password' })).isSignedIn(), false)
   })
 
   it('cannot be extended by editing the cookie', async (t) => {
@@ -140,7 +136,7 @@ describe('failed sign-ins', () => {
     const refused = await browser.signIn()
     assert.equal(refused.status, 429)
     assert.match(await refused.text(), /Wait 1 second, then try again/)
-    assert.equal(await isSignedIn(browser), false)
+    assert.equal(await browser.isSignedIn(), false)
 
     app.advance(1 * SECOND)
     assert.equal((await browser.signIn()).status, 303)

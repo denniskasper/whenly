@@ -56,16 +56,22 @@ export class Browser {
     return this.#send(path, {})
   }
 
-  post(path: string, fields: Record<string, string> = {}, headers: Record<string, string> = {}) {
-    return this.#send(path, {
-      method: 'POST',
-      body: new URLSearchParams(fields),
-      headers: { origin: ORIGIN, 'sec-fetch-site': 'same-origin', ...headers },
-    })
+  /** Extra headers replace the usual ones; null leaves a header out. */
+  post(path: string, fields: Record<string, string> = {}, extraHeaders: Record<string, string | null> = {}) {
+    const headers = new Headers({ origin: ORIGIN, 'sec-fetch-site': 'same-origin' })
+    for (const [name, value] of Object.entries(extraHeaders)) {
+      if (value === null) headers.delete(name)
+      else headers.set(name, value)
+    }
+    return this.#send(path, { method: 'POST', body: new URLSearchParams(fields), headers })
   }
 
   signIn(password = PASSWORD) {
     return this.post('/sign-in', { password })
+  }
+
+  async isSignedIn(): Promise<boolean> {
+    return (await (await this.get('/')).text()).includes('Your polls')
   }
 
   async #send(path: string, init: RequestInit): Promise<Response> {
