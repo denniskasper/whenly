@@ -293,6 +293,11 @@ export function bands(page: string): string[] {
   return [...content.matchAll(/<(?:h2|p class="note")>([^<]*)</g)].map(([, text = '']) => text)
 }
 
+/** The part of a Poll page about when it's happening. */
+export function finalSectionOn(page: string): string | undefined {
+  return /<div class="final">[^]*?<\/div>/.exec(page)?.[0]
+}
+
 /** Where "Add to calendar" on a Poll page leads. */
 export function calendarLinkOn(page: string): string | undefined {
   return /<a [^>]*href="([^"]*)"[^>]*>Add to calendar</.exec(page)?.[1]

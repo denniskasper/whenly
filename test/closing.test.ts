@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { Browser, DAY, resultsOn, startPoll, textOf } from './helpers.ts'
+import { Browser, DAY, finalSectionOn, resultsOn, startPoll, textOf } from './helpers.ts'
 
 /** What a Poll page says about when it's happening: the day and the Note. */
 function finalOptionOn(page: string) {
-  const [final] = /<div class="final">[^]*?<\/div>/.exec(page) ?? []
+  const final = finalSectionOn(page)
   return final && [...final.matchAll(/<(?:h2|p class="note")>([^<]*)</g)].map(([, text]) => text)
 }
 

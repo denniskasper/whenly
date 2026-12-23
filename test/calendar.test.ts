@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it, type TestContext } from 'node:test'
-import { Browser, calendarLinkOn, SECOND, startApp, startPoll, textOf, type OptionEntry } from './helpers.ts'
+import { Browser, calendarLinkOn, finalSectionOn, SECOND, startApp, startPoll, textOf, type OptionEntry } from './helpers.ts'
 
 type Property = [name: string, value: string]
 
@@ -52,9 +52,7 @@ describe('"Add to calendar"', () => {
 
     await organizer.closePoll(path, 0)
     for (const browser of [friend, organizer]) {
-      const page = await textOf(browser.get(path))
-      const [final = ''] = /<div class="final">[^]*?<\/div>/.exec(page) ?? []
-      assert.ok(calendarLinkOn(final))
+      assert.ok(calendarLinkOn(finalSectionOn(await textOf(browser.get(path))) ?? ''))
       const response = await browser.addToCalendar(path)
       assert.equal(response.status, 200)
       assert.equal(response.headers.get('content-type'), 'text/calendar; charset=utf-8')
@@ -150,6 +148,7 @@ describe('the calendar entry', () => {
 
       assert.equal(readText(valueOf(file, 'SUMMARY') ?? ''), `${title}, ${note}`)
       assert.equal(readText(valueOf(file, 'DESCRIPTION') ?? ''), description)
+      // As many lines as any entry with a description has, so the text added none.
       assert.equal(readCalendar(file).length, 12)
     })
   }
