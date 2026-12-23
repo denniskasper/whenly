@@ -144,7 +144,7 @@ describe('deleting a Poll', () => {
     assert.equal((await organizer.get(path)).status, 404)
   })
 
-  // The only test that looks into the file, because no response could tell.
+  // Looks into the file, because no response could tell.
   it('leaves no trace of its names and texts in the database', async (t) => {
     const databasePath = join(temporaryDirectory(t), 'whenly.db')
     const { organizer, path, vote } = await startPoll(t, { databasePath })
