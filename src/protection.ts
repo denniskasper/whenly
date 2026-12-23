@@ -27,6 +27,9 @@ export const privateResponses: MiddlewareHandler = (c, next) =>
     if (!c.res.headers.has('Cache-Control')) c.res.headers.set('Cache-Control', 'private, no-store')
   })
 
+/** Keeps a cookie away from scripts, unencrypted connections and other sites. */
+export const privateCookie = { httpOnly: true, secure: true, sameSite: 'Lax' } as const
+
 /** Whether a request would change data on behalf of another site. */
 export function isForgedChange(c: Context): boolean {
   if (c.req.method === 'GET' || c.req.method === 'HEAD') return false

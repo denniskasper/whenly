@@ -49,10 +49,15 @@ type Fields = Record<string, string> | [string, string][]
 
 type App = Pick<ReturnType<typeof createApp>, 'fetch'>
 
+/** Answers to the Options in the order of the page. Undefined leaves one unanswered. */
+type AnswerEntry = ('yes' | 'no' | undefined)[]
+
+type Cookie = { name: string; value: string; path: string }
+
 /** A browser: it keeps cookies between requests and sends the headers browsers send with forms. */
 export class Browser {
   readonly #app: App
-  readonly #cookies = new Map<string, string>()
+  readonly #cookies = new Map<string, Cookie>()
 
   constructor(app: App) {
     this.#app = app
@@ -61,7 +66,7 @@ export class Browser {
   /** The same browser, with its cookies, talking to another run of the app. */
   visiting(app: App): Browser {
     const browser = new Browser(app)
-    for (const [name, value] of this.#cookies) browser.#cookies.set(name, value)
+    for (const [key, cookie] of this.#cookies) browser.#cookies.set(key, cookie)
     return browser
   }
 
@@ -103,23 +108,48 @@ export class Browser {
     return path
   }
 
+  /** Opens a Poll and returns a way to send its form, which stays usable like a page left open in a tab. */
+  async openPoll(path: string) {
+    const page = await (await this.get(path)).text()
+    assert.match(page, /<form method="post"/, 'the poll page has a form')
+    const groups = new Set([...page.matchAll(/<input type="radio" name="([^"]*)"/g)].map(([, name = '']) => name))
+    return (name: string, answers: AnswerEntry) => {
+      const fields: [string, string][] = [['name', name]]
+      ;[...groups].forEach((group, index) => {
+        const answer = answers[index]
+        if (answer) fields.push([group, answer])
+      })
+      return this.post(path, fields)
+    }
+  }
+
+  async vote(path: string, name: string, answers: AnswerEntry): Promise<Response> {
+    return (await this.openPoll(path))(name, answers)
+  }
+
   async isSignedIn(): Promise<boolean> {
     return (await (await this.get('/')).text()).includes('Your polls')
   }
 
   async #send(path: string, init: RequestInit): Promise<Response> {
     const headers = new Headers(init.headers)
-    if (this.#cookies.size > 0) {
-      headers.set('cookie', [...this.#cookies].map(([name, value]) => `${name}=${value}`).join('; '))
-    }
+    const cookies = [...this.#cookies.values()].filter((cookie) => isWithin(path, cookie.path))
+    if (cookies.length > 0) headers.set('cookie', cookies.map(({ name, value }) => `${name}=${value}`).join('; '))
     const response = await this.#app.fetch(new Request(ORIGIN + path, { ...init, headers }))
     for (const cookie of response.headers.getSetCookie()) {
       const [pair = '', ...attributes] = cookie.split('; ')
       const separator = pair.indexOf('=')
       const name = pair.slice(0, separator)
-      if (attributes.includes('Max-Age=0')) this.#cookies.delete(name)
-      else this.#cookies.set(name, pair.slice(separator + 1))
+      const scope = attributes.find((attribute) => attribute.startsWith('Path='))?.slice('Path='.length) ?? '/'
+      const key = `${name} ${scope}`
+      if (attributes.includes('Max-Age=0')) this.#cookies.delete(key)
+      else this.#cookies.set(key, { name, value: pair.slice(separator + 1), path: scope })
     }
     return response
   }
+}
+
+/** Whether browsers send a cookie limited to the scope along to the path. */
+function isWithin(path: string, scope: string): boolean {
+  return path === scope || path.startsWith(scope.endsWith('/') ? scope : `${scope}/`)
 }

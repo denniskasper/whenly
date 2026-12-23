@@ -1,7 +1,9 @@
 import { html } from 'hono/html'
 import { assetPath } from './assets.ts'
 import { formatDay } from './assets/dates.js'
-import type { Option, Poll, PollDraft, PollProblems, PollSummary } from './polls.ts'
+import { describeResults } from './assets/results.js'
+import type { Option, Poll, PollDraft, PollOption, PollProblems, PollSummary } from './polls.ts'
+import { answerField, type Answer, type VoteDraft, type VoteProblems } from './votes.ts'
 
 type Html = ReturnType<typeof html>
 
@@ -49,10 +51,11 @@ ${polls.length > 0 ? polls.map(pollBand) : html`<p class="band">No polls yet. Th
 </form>`)
 }
 
-function pollBand({ id, title, optionCount }: PollSummary): Html {
+function pollBand({ id, title, optionCount, voteCount }: PollSummary): Html {
+  const votes = voteCount === 0 ? 'No votes yet' : voteCount === 1 ? '1 vote' : `${voteCount} votes`
   return html`<a class="band" href="/polls/${id}">
 <h2>${title}</h2>
-<p>No votes yet, ${optionCount} options</p>
+<p>${votes}, ${optionCount} options</p>
 </a>
 `
 }
@@ -128,20 +131,88 @@ export function pollReadyPage({ id }: Poll): Html {
   )
 }
 
-export function pollPage({ title, description, options }: Poll, currentYear: number): Html {
-  return page(html`<h1>${title}</h1>
-${description ? html`<p class="lede description">${description}</p>` : ''}
-<div class="bands">
-${options.map((option) => optionBand(option, currentYear))}
-</div>`)
+const EMPTY_VOTE: VoteDraft = { name: '', answers: new Map() }
+
+export function pollPage(
+  poll: Poll,
+  currentYear: number,
+  draft = EMPTY_VOTE,
+  problems: VoteProblems = { unanswered: new Set() },
+): Html {
+  return page(
+    html`${pollIntroduction(poll)}
+<form method="post" action="/polls/${poll.id}" id="vote" novalidate>
+${optionBands(poll, currentYear, (option) => answerButtons(option, currentYear, draft.answers.get(option.id), unansweredText(option, problems)))}
+<label for="name">Your name</label>
+<input id="name" name="name" autocomplete="given-name" value="${draft.name}"${invalid('name-problem', problems.name)}>
+${problemText('name-problem', problems.name)}
+${problems.saving ? html`<p class="problem" role="alert" tabindex="-1" autofocus>${problems.saving}</p>` : ''}
+<p class="problem" role="alert" id="offline" hidden>You’re offline, so your vote isn’t saved yet. Try again once you’re connected.</p>
+<button class="primary">Save vote</button>
+</form>`,
+    'vote.js',
+  )
 }
 
-function optionBand({ day, note }: Option, currentYear: number): Html {
-  return html`<section class="band">
-<h2>${formatDay(day, currentYear)}</h2>
-${note ? html`<p class="note">${note}</p>` : ''}
+/** The first Option without an Answer also says how many there are, because that's where the browser moves to. */
+function unansweredText({ id }: PollOption, { unanswered }: VoteProblems): string | undefined {
+  if (!unanswered.has(id)) return undefined
+  const [first] = unanswered
+  if (id !== first) return 'Answer this option too.'
+  return `Answer every option to save. ${unanswered.size === 1 ? '1 is' : `${unanswered.size} are`} left.`
+}
+
+/** The Poll without its form, for a browser that can't vote in it, with the reason. */
+export function resultsPage(poll: Poll, currentYear: number, message: string): Html {
+  return page(html`${pollIntroduction(poll)}
+<p class="notice" role="status">${message}</p>
+${optionBands(poll, currentYear)}`)
+}
+
+function pollIntroduction({ title, description }: Poll): Html {
+  return html`<h1>${title}</h1>
+${description ? html`<p class="lede description">${description}</p>` : ''}`
+}
+
+/** Every Option with its result, followed by whatever else belongs in its band. */
+function optionBands({ options, votes }: Poll, currentYear: number, controls?: (option: PollOption) => Html): Html {
+  const names = (optionId: number, answer: Answer) =>
+    votes.filter(({ answers }) => answers.get(optionId) === answer).map(({ name }) => name)
+  const votesByOption = options.map(({ id }) => ({ yes: names(id, 'yes'), no: names(id, 'no'), votes: votes.length }))
+  const results = describeResults(votesByOption)
+  return html`<div class="bands" id="options">
+${options.map((option, index) => {
+  const { leads, tag, count, fill, yes, no } = results[index]!
+  return html`<section class="band option${leads ? ' leads' : ''}" data-votes="${JSON.stringify(votesByOption[index])}">
+<svg class="fill" aria-hidden="true"><rect width="${fill}" height="100%"/></svg>
+<div class="result">
+<div><h2>${formatDay(option.day, currentYear)}</h2>
+${option.note ? html`<p class="note">${option.note}</p>` : ''}</div>
+<div class="tally"><p class="count">${count}</p><p class="tag">${tag}</p></div>
+</div>
+<p class="names" data-names="yes">${yes}</p>
+<p class="names" data-names="no">${no}</p>
+${controls ? controls(option) : ''}
 </section>
 `
+})}
+</div>`
+}
+
+function answerButtons({ id, day, note }: PollOption, currentYear: number, given?: Answer, problem?: string): Html {
+  const problemId = `answer-problem-${id}`
+  const button = (answer: Answer, text: string) => {
+    // One of the two is enough to move to the Option.
+    const focus = problem && answer === 'yes' ? html` autofocus` : ''
+    const checked = given === answer ? html` checked` : ''
+    return html`<label><input type="radio" name="${answerField(id)}" value="${answer}"${checked}${focus}><span>${text}</span></label>`
+  }
+  return html`<fieldset${problem ? html` aria-describedby="${problemId}"` : ''}>
+<legend>${formatDay(day, currentYear)}${note ? `, ${note}` : ''}</legend>
+${button('yes', 'Yes')}
+${button('no', 'No')}
+</fieldset>
+${problemText(problemId, problem)}`
 }
 
 export function missingPollPage(): Html {

@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { Poll, PollSummary } from './polls.ts'
+import type { Poll, PollDraft, PollSummary } from './polls.ts'
+import { nameKey, type Answer, type Vote, type VoteDraft } from './votes.ts'
 
 /**
  * Each entry upgrades the schema by one version. Entries that have been released never change,
@@ -22,6 +23,24 @@ const MIGRATIONS = [
     note TEXT NOT NULL
   ) STRICT;
   CREATE INDEX option_by_poll ON option (poll_id, day)`,
+  // The key is what makes a name unique. A Vote without a row for an Option hasn't answered it.
+  `CREATE TABLE vote (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    poll_id TEXT NOT NULL REFERENCES poll (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL,
+    secret_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE (poll_id, name_key),
+    UNIQUE (poll_id, secret_hash)
+  ) STRICT;
+  CREATE TABLE answer (
+    vote_id INTEGER NOT NULL REFERENCES vote (id) ON DELETE CASCADE,
+    option_id INTEGER NOT NULL REFERENCES option (id) ON DELETE CASCADE,
+    answer TEXT NOT NULL CHECK (answer IN ('yes', 'no')),
+    PRIMARY KEY (vote_id, option_id)
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX answer_by_option ON answer (option_id)`,
 ]
 
 /** Opens the database, creating or upgrading it first. */
@@ -36,7 +55,7 @@ export function openStorage(path: string) {
   }
 
   return {
-    addPoll: ({ id, title, description, options }: Poll, createdAt: number): void => {
+    addPoll: ({ id, title, description, options }: PollDraft & { id: string }, createdAt: number): void => {
       inTransaction(database, () => {
         database
           .prepare('INSERT INTO poll (id, title, description, created_at) VALUES (?, ?, ?, ?)')
@@ -49,24 +68,42 @@ export function openStorage(path: string) {
     findPoll: (id: string): Poll | undefined => {
       const poll = database.prepare('SELECT title, description FROM poll WHERE id = ?').get(id)
       if (!poll) return undefined
-      const options = database.prepare('SELECT day, note FROM option WHERE poll_id = ? ORDER BY day, id').all(id)
+      const options = database.prepare('SELECT id, day, note FROM option WHERE poll_id = ? ORDER BY day, id').all(id)
       return {
         id,
         title: String(poll['title']),
         description: String(poll['description']),
-        options: options.map(({ day, note }) => ({ day: String(day), note: String(note) })),
+        options: options.map(({ id, day, note }) => ({ id: Number(id), day: String(day), note: String(note) })),
+        votes: findVotes(database, id),
       }
+    },
+
+    addVote: (pollId: string, { name, answers }: VoteDraft, secretHash: string, createdAt: number): void => {
+      inTransaction(database, () => {
+        const { lastInsertRowid } = database
+          .prepare('INSERT INTO vote (poll_id, name, name_key, secret_hash, created_at) VALUES (?, ?, ?, ?, ?)')
+          .run(pollId, name, nameKey(name), secretHash, createdAt)
+        const addAnswer = database.prepare('INSERT INTO answer (vote_id, option_id, answer) VALUES (?, ?, ?)')
+        for (const [optionId, answer] of answers) addAnswer.run(lastInsertRowid, optionId, answer)
+      })
     },
 
     /** Newest first. */
     listPolls: (): PollSummary[] =>
       database
         .prepare(
-          `SELECT id, title, (SELECT count(*) FROM option WHERE poll_id = poll.id) AS options
+          `SELECT id, title,
+            (SELECT count(*) FROM option WHERE poll_id = poll.id) AS options,
+            (SELECT count(*) FROM vote WHERE poll_id = poll.id) AS votes
           FROM poll ORDER BY created_at DESC, rowid DESC`,
         )
         .all()
-        .map(({ id, title, options }) => ({ id: String(id), title: String(title), optionCount: Number(options) })),
+        .map(({ id, title, options, votes }) => ({
+          id: String(id),
+          title: String(title),
+          optionCount: Number(options),
+          voteCount: Number(votes),
+        })),
 
     isReachable: (): boolean => {
       try {
@@ -81,6 +118,26 @@ export function openStorage(path: string) {
       if (database.isOpen) database.close()
     },
   }
+}
+
+/** In the order in which they were cast. */
+function findVotes(database: DatabaseSync, pollId: string): Vote[] {
+  const votes = new Map(
+    database
+      .prepare('SELECT id, name, secret_hash FROM vote WHERE poll_id = ? ORDER BY id')
+      .all(pollId)
+      .map(({ id, name, secret_hash }) => [
+        id,
+        { name: String(name), secretHash: String(secret_hash), answers: new Map<number, Answer>() },
+      ]),
+  )
+  const answers = database
+    .prepare('SELECT vote_id, option_id, answer FROM answer JOIN vote ON vote.id = vote_id WHERE poll_id = ?')
+    .all(pollId)
+  for (const { vote_id, option_id, answer } of answers) {
+    votes.get(vote_id)?.answers.set(Number(option_id), answer === 'yes' ? 'yes' : 'no')
+  }
+  return [...votes.values()]
 }
 
 function upgrade(database: DatabaseSync): void {

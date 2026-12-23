@@ -1,6 +1,7 @@
 import { createHash, scryptSync, timingSafeEqual } from 'node:crypto'
 import type { Context } from 'hono'
 import { deleteCookie, getSignedCookie, setSignedCookie } from 'hono/cookie'
+import { privateCookie } from './protection.ts'
 
 const SESSION_COOKIE = 'session'
 const SESSION_SECONDS = 90 * 24 * 60 * 60
@@ -48,7 +49,7 @@ export function createOrganizer(password: string, now: () => number) {
   }
 }
 
-const cookieScope = { path: '/', httpOnly: true, secure: true, sameSite: 'Lax' } as const
+const cookieScope = { ...privateCookie, path: '/' }
 
 /** Gives passwords of any length the same length, which a constant-time comparison needs. */
 function digest(text: string): Buffer {

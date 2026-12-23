@@ -2,10 +2,12 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { findAsset } from './assets.ts'
 import { createOrganizer } from './organizer.ts'
-import { messagePage, missingPollPage, newPollPage, pollPage, pollReadyPage, pollsPage, signInPage } from './pages.ts'
+import { messagePage, missingPollPage, newPollPage, pollPage, pollReadyPage, pollsPage, resultsPage, signInPage } from './pages.ts'
+import { findOwnVote, giveSecret, newSecret } from './participant.ts'
 import { findProblems, newPollId, readPollDraft } from './polls.ts'
 import { isForgedChange, privateResponses } from './protection.ts'
 import { openStorage } from './storage.ts'
+import { findVoteProblems, FULL_POLL, isFull, readVoteDraft } from './votes.ts'
 
 /** Leaves ample room for the largest Poll form. */
 const LARGEST_BODY_BYTES = 100_000
@@ -85,7 +87,35 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
 
   app.get('/polls/:id', (c) => {
     const poll = storage.findPoll(c.req.param('id'))
-    return poll ? c.html(pollPage(poll, currentYear())) : c.html(missingPollPage(), 404)
+    if (!poll) return c.html(missingPollPage(), 404)
+    const ownVote = findOwnVote(c, poll)
+    if (ownVote) return c.html(resultsPage(poll, currentYear(), `Your vote is saved, ${ownVote.name}.`))
+    return c.html(isFull(poll) ? resultsPage(poll, currentYear(), FULL_POLL) : pollPage(poll, currentYear()))
+  })
+
+  app.post('/polls/:id', async (c) => {
+    const fields = await c.req.parseBody({ all: true })
+    // From here on nothing waits, so no other Vote can come in between checking and saving.
+    const poll = storage.findPoll(c.req.param('id'))
+    if (!poll) return c.html(missingPollPage(), 404)
+    const ownVote = findOwnVote(c, poll)
+    if (ownVote) {
+      const refusal = `You already voted in this poll as ${ownVote.name}. What you just sent wasn’t saved.`
+      return c.html(resultsPage(poll, currentYear(), refusal), 409)
+    }
+    const draft = readVoteDraft(fields, poll.options)
+    const problems = findVoteProblems(draft, poll)
+    if (problems) return c.html(pollPage(poll, currentYear(), draft, problems), 422)
+    const { secret, secretHash } = newSecret()
+    try {
+      storage.addVote(poll.id, draft, secretHash, now())
+    } catch (error) {
+      console.error(error)
+      const failure = { unanswered: new Set<number>(), saving: 'Your vote couldn’t be saved. Try again.' }
+      return c.html(pollPage(poll, currentYear(), draft, failure), 500)
+    }
+    giveSecret(c, poll.id, secret)
+    return c.redirect(`/polls/${poll.id}`, 303)
   })
 
   app.get('/health', (c) => (storage.isReachable() ? c.text('ok') : c.text('database unreachable', 503)))

@@ -271,7 +271,7 @@ describe('scripts', () => {
     const { organizer } = await signedIn(t)
     const ready = (await organizer.submitPoll()).headers.get('location') ?? ''
 
-    for (const path of ['/polls/new', ready]) {
+    for (const path of ['/polls/new', ready, await organizer.createPoll()]) {
       const [, script = ''] = /<script[^>]*src="([^"]*)"/.exec(await textOf(organizer.get(path))) ?? []
       const response = await organizer.get(script)
       assert.equal(response.status, 200)

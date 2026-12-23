@@ -28,6 +28,8 @@
   --danger: #9c2f24;
   --line: #cbd6cc;
   --band: #f0f4ee;
+  --fill: #d5e6cb;
+  --leading-fill: #b5d8a5;
   --radius: 0.875rem;
   --gutter: 1.25rem;
 }
@@ -206,6 +208,125 @@ a.band:focus-visible {
   justify-content: space-between;
   gap: 0.75rem;
 }
+
+/* An Option on the Poll page. Its fill rises with the share of yeses. */
+.option {
+  position: relative;
+  isolation: isolate;
+}
+.fill {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.fill rect {
+  fill: var(--fill);
+  transition:
+    width 0.7s cubic-bezier(0.2, 0.8, 0.2, 1),
+    fill 0.5s;
+}
+.leads .fill rect {
+  fill: var(--leading-fill);
+}
+.result {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.375rem;
+}
+.option .note {
+  margin-top: 0.125rem;
+}
+/* Has room for the mark in every band, so the buttons stay in place when it moves to another. */
+.tally {
+  flex: none;
+  min-width: 7.75rem;
+  text-align: right;
+}
+.option .count {
+  margin: 0;
+  color: inherit;
+  font-size: 1.4375rem;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.tag {
+  min-height: 1.45em;
+  color: var(--action);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.option .names {
+  margin: 0;
+  color: #3d4e40;
+  font-size: 0.875rem;
+}
+fieldset {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0.875rem 0 0;
+  padding: 0;
+  border: 0;
+}
+legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+fieldset label {
+  position: relative;
+  margin: 0;
+  font-size: 1rem;
+}
+/* The real radio button lies invisibly on top, so taps and keys work without JavaScript. */
+fieldset input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+fieldset span {
+  display: grid;
+  place-items: center;
+  min-height: 3rem;
+  border-radius: var(--radius);
+  background: #ffffffb8;
+  font-weight: 500;
+  transition:
+    background 0.25s,
+    color 0.25s,
+    transform 0.15s;
+}
+fieldset input:active + span {
+  transform: scale(0.97);
+}
+fieldset input:checked + span {
+  background: var(--ink);
+  color: #fff;
+}
+fieldset input[value='yes']:checked + span {
+  background: var(--action);
+}
+fieldset input:focus-visible + span {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+.notice {
+  margin-block: 1rem 0;
+  color: var(--action);
+  font-weight: 600;
+}
+
 .new {
   animation: appear 0.3s ease-out;
 }
@@ -283,5 +404,14 @@ a.band:focus-visible {
   *::after {
     transition: none !important;
     animation: none !important;
+  }
+}
+/* System colours replace the backgrounds here, so a chosen Answer needs another sign. */
+@media (forced-colors: active) {
+  fieldset span {
+    border: 1px solid;
+  }
+  fieldset input:checked + span {
+    border-width: 4px;
   }
 }
