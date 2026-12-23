@@ -39,3 +39,11 @@ _Avoid_: Finished, expired, archived
 **Final Option**:
 The **Option** the **Organizer** picked when closing a **Poll**: when it is actually happening.
 _Avoid_: Winner, result
+
+**Version**:
+The number that says how far Whenly has come, in three parts chosen by who has to notice a change. The last part: something wrong is now right. The middle part: the **Organizer** or a friend can do something new. The first part: someone has to act or relearn.
+_Avoid_: Build, revision
+
+**Release**:
+A **Version** the **Organizer** has deliberately published, together with the list of what changed since the one before.
+_Avoid_: Deployment, update (when the **Release** is meant)

@@ -3,6 +3,7 @@ import { assetPath, installPath } from './assets.ts'
 import { formatDay, isDay } from './assets/dates.js'
 import { describeResults, describeUnanswered } from './assets/results.js'
 import { isAnswered, namesBehind, SHOWN_FIELD, shownOptions, type Option, type OptionDraft, type Poll, type PollDraft, type PollOption, type PollProblems, type PollSummary } from './polls.ts'
+import { version } from './version.ts'
 import { answerField, answersByOption, CHANGE_FIELD, type Answer, type Vote, type VoteDraft, type VoteProblems } from './votes.ts'
 
 type Html = ReturnType<typeof html>
@@ -95,7 +96,8 @@ ${polls.length > 0 ? polls.map((poll) => pollBand(poll, currentYear)) : html`<p 
 </div>
 <form method="post" action="/sign-out">
 <button class="quiet">Sign out</button>
-</form>`)
+</form>
+<p class="version">Whenly ${version}</p>`)
 }
 
 function pollBand({ id, title, optionCount, voteCount, finalOption }: PollSummary, currentYear: number): Html {
