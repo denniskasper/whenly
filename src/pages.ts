@@ -55,7 +55,7 @@ function pollBand({ id, title, optionCount, voteCount, finalOption }: PollSummar
   const votes = voteCount === 0 ? 'No votes yet' : voteCount === 1 ? '1 vote' : `${voteCount} votes`
   return html`<a class="band" href="/polls/${id}">
 <h2>${title}</h2>
-${finalOption ? html`<p>Final date: ${describeOption(finalOption, currentYear)}</p>` : ''}
+${finalOption ? html`<p>Final option: ${describeOption(finalOption, currentYear)}</p>` : ''}
 <p>${votes}, ${optionCount} options</p>
 </a>
 `
@@ -84,7 +84,7 @@ ${problemText('description-problem', problems.description)}
 <div class="weekdays" aria-hidden="true"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
 <div class="days" id="days"></div>
 </div>
-${problems.options ? html`<p class="problem" role="alert" tabindex="-1" autofocus>${problems.options}</p>` : ''}
+${generalProblem(problems.options)}
 <p class="count" id="option-count" role="status"></p>
 <div class="bands" id="options">
 ${draft.options.map((option, index) => optionFields(option, currentYear, `note-problem-${index}`, problems.notes.get(index)))}
@@ -118,6 +118,11 @@ function invalid(problemId: string, problem: string | undefined) {
 
 function problemText(id: string, problem: string | undefined) {
   return problem ? html`<p class="problem" id="${id}" role="alert">${problem}</p>` : ''
+}
+
+/** A problem that belongs to no single field, so the browser moves to its text instead. */
+function generalProblem(problem: string | undefined) {
+  return problem ? html`<p class="problem" role="alert" tabindex="-1" autofocus>${problem}</p>` : ''
 }
 
 export function pollReadyPage(poll: Poll): Html {
@@ -163,7 +168,7 @@ ${optionBands(poll, currentYear, ownVote, (option, index) => answerButtons(optio
 <label for="name">Your name</label>
 <input id="name" name="name" autocomplete="given-name" value="${draft.name}"${invalid('name-problem', problems?.name)}>
 ${problemText('name-problem', problems?.name)}
-${problems?.general ? html`<p class="problem" role="alert" tabindex="-1" autofocus>${problems.general}</p>` : ''}
+${generalProblem(problems?.general)}
 <p class="problem" role="alert" id="offline" hidden>You’re offline, so your ${ownVote ? 'changes aren’t' : 'vote isn’t'} saved yet. Try again once you’re connected.</p>
 <button class="primary">${ownVote ? 'Save changes' : 'Save vote'}</button>
 </form>
@@ -185,7 +190,7 @@ export function resultsPage(poll: Poll, currentYear: number, { isOrganizer, noti
   return page(
     html`${pollIntroduction(poll, currentYear)}
 ${notice ? html`<p class="notice" role="status">${notice}</p>` : ''}
-${problem ? html`<p class="problem" role="alert" tabindex="-1" autofocus>${problem}</p>` : ''}
+${generalProblem(problem)}
 ${optionBands(poll, currentYear)}
 ${isOrganizer ? managePoll(poll) : ''}`,
     ...managePollScripts(isOrganizer),
@@ -201,7 +206,7 @@ ${copyLink(poll)}
 ${poll.finalOption ? html`<form method="post" action="/polls/${poll.id}/reopen">
 <button class="secondary">Reopen poll</button>
 </form>
-<p>Reopening clears the final date and keeps all votes.</p>` : html`<a class="secondary" href="/polls/${poll.id}/close">Close poll</a>`}
+<p>Reopening clears the final option and keeps all votes.</p>` : html`<a class="secondary" href="/polls/${poll.id}/close">Close poll</a>`}
 </section>`
 }
 
@@ -212,8 +217,8 @@ function managePollScripts(isOrganizer: boolean): string[] {
 /** Lets the Organizer close the Poll by choosing the Final Option on its band. */
 export function closePollPage(poll: Poll, currentYear: number, problem?: string): Html {
   return page(html`<h1>${poll.title}</h1>
-<p class="lede">Choose the final date. This closes the poll, and you can reopen it later.</p>
-${problem ? html`<p class="problem" role="alert" tabindex="-1" autofocus>${problem}</p>` : ''}
+<p class="lede">Choose the final option. This closes the poll, and you can reopen it later.</p>
+${generalProblem(problem)}
 <form method="post" action="/polls/${poll.id}/close">
 ${optionBands(poll, currentYear, undefined, (option) => chooseButton(option, currentYear))}
 </form>
@@ -221,7 +226,7 @@ ${optionBands(poll, currentYear, undefined, (option) => chooseButton(option, cur
 }
 
 function chooseButton(option: PollOption, currentYear: number): Html {
-  const text = 'Choose this date'
+  const text = 'Choose this option'
   return html`<button class="primary" name="option" value="${option.id}" aria-label="${text}: ${describeOption(option, currentYear)}">${text}</button>`
 }
 
@@ -284,6 +289,11 @@ ${problemText(problemId, problem)}`
 
 export function missingPollPage(): Html {
   return messagePage('This poll doesn’t exist', 'The link may be incomplete, or the poll was deleted.')
+}
+
+/** For a change that only the Organizer can make, such as "close the poll". */
+export function signedOutPage(change: string): Html {
+  return messagePage('You’re signed out', `Sign in on the front page, then ${change}.`)
 }
 
 export function messagePage(heading: string, advice: string): Html {

@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { findAsset } from './assets.ts'
 import { createOrganizer } from './organizer.ts'
-import { closePollPage, messagePage, missingPollPage, newPollPage, pollPage, pollReadyPage, pollsPage, resultsPage, signInPage } from './pages.ts'
+import { closePollPage, messagePage, missingPollPage, newPollPage, pollPage, pollReadyPage, pollsPage, resultsPage, signedOutPage, signInPage } from './pages.ts'
 import { findOwnVote, giveSecret, newSecret } from './participant.ts'
 import { findProblems, newPollId, readPollDraft } from './polls.ts'
 import { isForgedChange, privateResponses } from './protection.ts'
@@ -68,9 +68,7 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
   app.get('/polls/new', async (c) => ((await organizer.isSignedIn(c)) ? c.html(newPollPage(currentYear())) : c.redirect('/', 303)))
 
   app.post('/polls/new', async (c) => {
-    if (!(await organizer.isSignedIn(c))) {
-      return c.html(messagePage('You’re signed out', 'Sign in on the front page, then create the poll again.'), 403)
-    }
+    if (!(await organizer.isSignedIn(c))) return c.html(signedOutPage('create the poll again'), 403)
     const draft = readPollDraft(await c.req.parseBody({ all: true }))
     const problems = findProblems(draft)
     if (problems) return c.html(newPollPage(currentYear(), draft, problems), 422)
@@ -135,16 +133,14 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
   })
 
   app.post('/polls/:id/close', async (c) => {
-    if (!(await organizer.isSignedIn(c))) {
-      return c.html(messagePage('You’re signed out', 'Sign in on the front page, then close the poll.'), 403)
-    }
+    if (!(await organizer.isSignedIn(c))) return c.html(signedOutPage('close the poll'), 403)
     const { option: chosenId } = await c.req.parseBody()
     const poll = storage.findPoll(c.req.param('id'))
     if (!poll) return c.html(missingPollPage(), 404)
     const chosen = poll.options.find(({ id }) => String(id) === chosenId)
     // From a page opened before closing. Choosing the same Option again is just a double tap.
     if (poll.finalOption && poll.finalOption !== chosen) {
-      const problem = 'This poll was already closed. To choose another date, reopen it first.'
+      const problem = 'This poll was already closed. To choose another option, reopen it first.'
       return c.html(resultsPage(poll, currentYear(), { isOrganizer: true, problem }), 409)
     }
     if (!chosen) return c.html(closePollPage(poll, currentYear(), 'That option is no longer in this poll. Choose another one.'), 422)
@@ -153,9 +149,7 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
   })
 
   app.post('/polls/:id/reopen', async (c) => {
-    if (!(await organizer.isSignedIn(c))) {
-      return c.html(messagePage('You’re signed out', 'Sign in on the front page, then reopen the poll.'), 403)
-    }
+    if (!(await organizer.isSignedIn(c))) return c.html(signedOutPage('reopen the poll'), 403)
     const poll = storage.findPoll(c.req.param('id'))
     if (!poll) return c.html(missingPollPage(), 404)
     storage.reopenPoll(poll.id)

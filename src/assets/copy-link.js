@@ -1,5 +1,5 @@
-// Copies the link of the Poll that the button names. The address is taken from the browser, because behind a proxy the
-// server doesn't reliably know its own.
+// Copies the link of the Poll that the button names. The address is taken from the browser,
+// because behind a proxy the server doesn't reliably know its own.
 
 const button = document.querySelector('#copy-link')
 const result = document.querySelector('#copy-result')
