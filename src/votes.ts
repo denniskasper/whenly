@@ -24,7 +24,7 @@ export function nameKey(name: string): string {
   return name.normalize('NFC').toLowerCase()
 }
 
-/** The name of the form field that marks a form as changing a Vote instead of casting one. */
+/** The name of the form field that marks a form as changing a Vote instead of casting one. assets/vote.js looks for it too. */
 export const CHANGE_FIELD = 'change'
 
 /** The name of the form field that holds the Answer to an Option. */

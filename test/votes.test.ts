@@ -5,7 +5,7 @@ import { join } from 'node:path'
 // eslint-disable-next-line no-restricted-imports
 import { DatabaseSync } from 'node:sqlite'
 import { describe, it, type TestContext } from 'node:test'
-import { Browser, startApp, temporaryDirectory, textOf, type OptionEntry } from './helpers.ts'
+import { Browser, startApp, temporaryDirectory, textOf, voteFields, type OptionEntry } from './helpers.ts'
 
 const THREE_OPTIONS: OptionEntry[] = [
   ['2026-03-14', 'brunch'],
@@ -349,15 +349,12 @@ describe('changing a Vote', () => {
   it('is refused without the secret of the Vote, even in a hand-made request and for the Organizer', async (t) => {
     const { app, organizer, path, results } = await startPoll(t)
     const friend = new Browser(app)
-    const page = await friend.openPoll(path)
-    const secret = (await page('Kim', ['yes', 'no', 'yes'])).headers.getSetCookie()[0]?.split(';')[0]
+    const response = await friend.vote(path, 'Kim', ['yes', 'no', 'yes'])
+    const secret = response.headers.getSetCookie()[0]?.split(';')[0]
     assert.ok(secret)
     const before = await results()
     // Everything the friend's own form sends, which anyone could copy.
-    const form = await textOf(friend.get(path))
-    const fields: [string, string][] = [['name', 'Kim']]
-    for (const [, name = '', value = ''] of form.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)"/g)) fields.push([name, value])
-    for (const [, name = ''] of form.matchAll(/<input type="radio" name="([^"]*)" value="no"/g)) fields.push([name, 'no'])
+    const fields = voteFields(await textOf(friend.get(path)), 'Kim', ['no', 'no', 'no'])
 
     const attempts = {
       'no secret': await new Browser(app).post(path, fields),

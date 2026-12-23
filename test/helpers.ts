@@ -116,17 +116,7 @@ export class Browser {
   async openPoll(path: string) {
     const page = await (await this.get(path)).text()
     assert.match(page, /<form method="post"/, 'the poll page has a form')
-    const groups = new Set([...page.matchAll(/<input type="radio" name="([^"]*)"/g)].map(([, name = '']) => name))
-    const hidden = [...page.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)"/g)]
-    return (name: string, answers: AnswerEntry) => {
-      const fields: [string, string][] = [['name', name]]
-      for (const [, field = '', value = ''] of hidden) fields.push([field, value])
-      ;[...groups].forEach((group, index) => {
-        const answer = answers[index]
-        if (answer) fields.push([group, answer])
-      })
-      return this.post(path, fields)
-    }
+    return (name: string, answers: AnswerEntry) => this.post(path, voteFields(page, name, answers))
   }
 
   async vote(path: string, name: string, answers: AnswerEntry): Promise<Response> {
@@ -153,6 +143,20 @@ export class Browser {
     }
     return response
   }
+}
+
+/** Everything the form on a Poll page sends once it's filled in. */
+export function voteFields(page: string, name: string, answers: AnswerEntry): [string, string][] {
+  const fields: [string, string][] = [['name', name]]
+  for (const [, field = '', value = ''] of page.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)"/g)) {
+    fields.push([field, value])
+  }
+  const groups = new Set([...page.matchAll(/<input type="radio" name="([^"]*)"/g)].map(([, group = '']) => group))
+  ;[...groups].forEach((group, index) => {
+    const answer = answers[index]
+    if (answer) fields.push([group, answer])
+  })
+  return fields
 }
 
 /** Whether browsers send a cookie limited to the scope along to the path. */
