@@ -5,6 +5,7 @@ import { texts } from './form.ts'
 import { createOrganizer } from './organizer.ts'
 import {
   closePollPage,
+  confirmation,
   CONFIRMED_FIELD,
   confirmRemovalPage,
   editPollPage,
@@ -12,7 +13,6 @@ import {
   messagePage,
   missingPollPage,
   newPollPage,
-  OPTIONS_FIELD,
   pollPage,
   pollReadyPage,
   pollsPage,
@@ -21,10 +21,10 @@ import {
   signInPage,
 } from './pages.ts'
 import { findOwnVote, giveSecret, newSecret } from './participant.ts'
-import { changesOptions, checkEdit, findAnsweredRemovals, findProblems, newPollId, readPollDraft } from './polls.ts'
+import { changesOptions, checkEdit, findAnsweredRemovals, findProblems, isOutdated, keepOptions, newPollId, readPollDraft } from './polls.ts'
 import { isForgedChange, privateResponses } from './protection.ts'
 import { openStorage } from './storage.ts'
-import { CHANGE_FIELD, findVoteProblems, FULL_POLL, isFull, readVoteDraft, SHOWN_FIELD, shownOptions } from './votes.ts'
+import { CHANGE_FIELD, findVoteProblems, FULL_POLL, isFull, readVoteDraft } from './votes.ts'
 
 /** Leaves ample room for the largest Poll form. */
 const LARGEST_BODY_BYTES = 100_000
@@ -128,7 +128,7 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
       return c.html(pollPage(poll, currentYear(), { isOrganizer, ownVote, draft, problems: { general } }), 409)
     }
     const problems = findVoteProblems(draft, poll, ownVote)
-    if (problems?.isIncomplete && fields[SHOWN_FIELD] !== shownOptions(poll.options)) problems.haveOptionsChanged = true
+    if (problems?.isIncomplete && isOutdated(fields, poll)) problems.haveOptionsChanged = true
     if (problems) return c.html(pollPage(poll, currentYear(), { isOrganizer, ownVote, draft, problems }), 422)
     const { secret, secretHash } = newSecret()
     try {
@@ -156,22 +156,20 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
     const poll = storage.findPoll(c.req.param('id'))
     if (!poll) return c.html(missingPollPage(), 404)
     const entered = readPollDraft(fields, poll.options)
-    // The form of a Closed Poll has no Options, which doesn't mean to remove them all.
-    if (!(OPTIONS_FIELD in fields)) entered.options = poll.options
-    if (poll.finalOption && changesOptions(entered, poll)) {
-      const problem = 'This poll was closed in the meantime, so its options can’t change. You can still save the title and description.'
-      return c.html(editPollPage(poll, currentYear(), { draft: entered, problem }), 409)
+    if (changesOptions(entered, poll) && (poll.finalOption || isOutdated(fields, poll))) {
+      const general = poll.finalOption
+        ? 'This poll was closed in the meantime, so its options can’t change. You can still save the title and description.'
+        : 'The options changed after you opened this page. They are shown here as they are now, so make your changes to them again.'
+      const draft = { ...entered, options: poll.options }
+      return c.html(editPollPage(poll, currentYear(), draft, { general, byOption: new Map() }), 409)
     }
 
     const { draft, problems } = checkEdit(entered, poll)
     const removals = findAnsweredRemovals(draft, poll)
-    if (KEEP_FIELD in fields) {
-      const options = [...draft.options, ...removals].sort((one, other) => (one.day < other.day ? -1 : one.day > other.day ? 1 : 0))
-      return c.html(editPollPage(poll, currentYear(), { draft: { ...draft, options } }))
-    }
-    if (problems) return c.html(editPollPage(poll, currentYear(), { draft, problems }), 422)
+    if (KEEP_FIELD in fields) return c.html(editPollPage(poll, currentYear(), keepOptions(draft, removals)))
+    if (problems) return c.html(editPollPage(poll, currentYear(), draft, problems), 422)
     const confirmed = texts(fields[CONFIRMED_FIELD])
-    if (removals.some(({ id }) => !confirmed.includes(String(id)))) return c.html(confirmRemovalPage(poll, currentYear(), draft, removals))
+    if (removals.some((option) => !confirmed.includes(confirmation(poll, option)))) return c.html(confirmRemovalPage(poll, currentYear(), draft, removals))
     storage.changePoll(poll.id, draft)
     return c.redirect(`/polls/${poll.id}`, 303)
   })

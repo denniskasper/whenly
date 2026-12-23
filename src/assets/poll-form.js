@@ -9,6 +9,12 @@ const blank = /** @type {HTMLTemplateElement} */ (element('new-option'))
 const previous = /** @type {HTMLButtonElement} */ (element('previous-month'))
 const next = /** @type {HTMLButtonElement} */ (element('next-month'))
 
+/**
+ * The Options removed by tapping their day in the calendar.
+ * @type {Map<string, Element[]>}
+ */
+const untapped = new Map()
+
 let now = new Date()
 let today = toDay(now)
 
@@ -23,8 +29,16 @@ element('days').addEventListener('click', ({ target }) => {
   const day = target instanceof HTMLButtonElement && target.dataset['day']
   if (!day) return
   const proposed = bands().filter((band) => dayOf(band) === day)
-  if (proposed.length > 0) proposed.forEach((band) => band.remove())
-  else addOption(day)
+  if (proposed.length > 0) {
+    proposed.forEach((band) => band.remove())
+    untapped.set(day, proposed)
+  } else {
+    // Tapping the day again brings back its Notes.
+    const former = untapped.get(day)
+    untapped.delete(day)
+    if (former) former.forEach((band) => insertBand(band, day))
+    else addOption(day)
+  }
   update()
 })
 
@@ -127,7 +141,7 @@ function update() {
 }
 
 /**
- * Adds an Option after the ones on the same day or earlier.
+ * Adds a new Option.
  * @param {string} day
  */
 function addOption(day) {
@@ -136,8 +150,17 @@ function addOption(day) {
   nameBand(band, day)
   band.classList.add('new')
   field(band, 'day').value = day
-  options.insertBefore(band, bands().find((other) => dayOf(other) > day) ?? null)
+  insertBand(band, day)
   return band
+}
+
+/**
+ * Puts an Option after the ones on the same day or earlier.
+ * @param {Element} band
+ * @param {string} day
+ */
+function insertBand(band, day) {
+  options.insertBefore(band, bands().find((other) => dayOf(other) > day) ?? null)
 }
 
 /**

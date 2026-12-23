@@ -60,7 +60,16 @@ export function newPollId(): string {
  * Reads a submitted Poll form, which repeats the fields "option", "day" and "note" for every
  * Option. When editing, it takes the Options that the Poll has now.
  */
-export function readPollDraft(fields: FormFields, current: PollOption[] = []): PollDraft {
+export function readPollDraft(fields: FormFields, current?: PollOption[]): PollDraft {
+  return {
+    title: firstText(fields['title']),
+    description: firstText(fields['description']),
+    // The form of a Closed Poll shows no Options, which doesn't mean to remove them all.
+    options: current && !(SHOWN_FIELD in fields) ? current : readOptions(fields, current ?? []),
+  }
+}
+
+function readOptions(fields: FormFields, current: PollOption[]): OptionDraft[] {
   const ids = texts(fields['option'])
   const notes = texts(fields['note'])
   const entries = texts(fields['day']).map((day, index) => ({ id: ids[index], day, note: notes[index] ?? '' }))
@@ -77,17 +86,31 @@ export function readPollDraft(fields: FormFields, current: PollOption[] = []): P
     const match = byId[index] ?? take((option) => isSame(option, { day, note }))
     return match ? { id: match.id, day, note } : { day, note }
   })
-  return {
-    title: firstText(fields['title']),
-    description: firstText(fields['description']),
-    // The calendar only offers real days, so anything else wasn't entered by a person. Only the
-    // day of an Option that the Poll already has can be cleared.
-    options: options.filter(({ id, day }) => id !== undefined || isDay(day)),
-  }
+  // The calendar only offers real days, so anything else wasn't entered by a person. Only the
+  // day of an Option that the Poll already has can be cleared.
+  return options.filter(({ id, day }) => id !== undefined || isDay(day))
 }
 
 function isSame(one: Option, other: Option): boolean {
   return one.day === other.day && one.note === other.note
+}
+
+/** The name of the form field that holds which Options the form shows. */
+export const SHOWN_FIELD = 'shown'
+
+/** What a form remembers of the Options it shows. */
+export function shownOptions(options: PollOption[]): string {
+  return options.map(optionKey).join(' ')
+}
+
+/** Whether Options were added, changed or removed since the form was opened. */
+export function isOutdated(fields: FormFields, { options }: Poll): boolean {
+  return fields[SHOWN_FIELD] !== shownOptions(options)
+}
+
+/** Differs for every Option and for everything that it has said so far. */
+export function optionKey({ id, revision }: PollOption): string {
+  return `${id}-${revision}`
 }
 
 /** The names of everyone who answered an Option. */
@@ -95,9 +118,23 @@ export function namesBehind({ votes }: Poll, optionId: number): string[] {
   return votes.filter(({ answers }) => answers.has(optionId)).map(({ name }) => name)
 }
 
+export function isAnswered(poll: Poll, optionId: number): boolean {
+  return namesBehind(poll, optionId).length > 0
+}
+
+/** Puts removed Options back in their place. */
+export function keepOptions(draft: PollDraft, removals: PollOption[]): PollDraft {
+  const order = ({ id = Infinity }: OptionDraft) => id
+  const options = [...draft.options, ...removals].sort((one, other) => {
+    if (one.day !== other.day) return one.day < other.day ? -1 : 1
+    return order(one) < order(other) ? -1 : order(one) > order(other) ? 1 : 0
+  })
+  return { ...draft, options }
+}
+
 /** The answered Options that a draft no longer has. */
 export function findAnsweredRemovals(draft: PollDraft, poll: Poll): PollOption[] {
-  return poll.options.filter(({ id }) => namesBehind(poll, id).length > 0 && !draft.options.some((option) => option.id === id))
+  return poll.options.filter(({ id }) => isAnswered(poll, id) && !draft.options.some((option) => option.id === id))
 }
 
 /** Whether a draft would add, change or remove Options. */
@@ -117,7 +154,7 @@ export function checkEdit(draft: PollDraft, poll: Poll): { draft: PollDraft; pro
   const locked = new Set<number>()
   const options = draft.options.map((option, index) => {
     const saved = poll.options.find(({ id }) => id === option.id)
-    if (!saved || isSame(saved, option) || namesBehind(poll, saved.id).length === 0) return option
+    if (!saved || isSame(saved, option) || !isAnswered(poll, saved.id)) return option
     locked.add(index)
     return saved
   })
@@ -137,6 +174,8 @@ export type PollProblems = {
   options?: string
   /** About single Options, by their position in the draft. */
   byOption: Map<number, string>
+  /** About something other than what the Organizer entered. */
+  general?: string
 }
 
 /** Checks a draft against the limits. Returns nothing when it can be saved. */

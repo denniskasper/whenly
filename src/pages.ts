@@ -2,8 +2,8 @@ import { html } from 'hono/html'
 import { assetPath } from './assets.ts'
 import { formatDay, isDay } from './assets/dates.js'
 import { describeResults, describeUnanswered } from './assets/results.js'
-import { namesBehind, type Option, type OptionDraft, type Poll, type PollDraft, type PollOption, type PollProblems, type PollSummary } from './polls.ts'
-import { answerField, answersByOption, CHANGE_FIELD, SHOWN_FIELD, shownOptions, type Answer, type Vote, type VoteDraft, type VoteProblems } from './votes.ts'
+import { isAnswered, namesBehind, SHOWN_FIELD, shownOptions, type Option, type OptionDraft, type Poll, type PollDraft, type PollOption, type PollProblems, type PollSummary } from './polls.ts'
+import { answerField, answersByOption, CHANGE_FIELD, type Answer, type Vote, type VoteDraft, type VoteProblems } from './votes.ts'
 
 type Html = ReturnType<typeof html>
 
@@ -77,31 +77,25 @@ ${blankOption(currentYear)}`,
   )
 }
 
-/** The name of the form field that says that the form holds the Options, even when it has none left. */
-export const OPTIONS_FIELD = 'edits-options'
-/** The name of the form field that repeats the id of each Option whose Answers may be deleted. */
+/** The name of the form field that holds a confirmation for each answered Option to be removed. */
 export const CONFIRMED_FIELD = 'confirmed'
 /** The name of the button that keeps the Options instead of removing them. */
 export const KEEP_FIELD = 'keep'
 
-type EditForm = {
-  /** What was entered but not saved. */
-  draft?: PollDraft
-  problems?: PollProblems
-  /** Why what was entered can't be saved at all. */
-  problem?: string
+/** Allows deleting the Answers that the Organizer saw, but none that came in since. */
+export function confirmation(poll: Poll, { id }: PollOption): string {
+  return `${id}-${namesBehind(poll, id).length}`
 }
 
 /** The Poll in a form. A Closed Poll keeps its Options, so its form only has the title and description. */
-export function editPollPage(poll: Poll, currentYear: number, { draft = poll, problems = NO_PROBLEMS, problem }: EditForm = {}): Html {
+export function editPollPage(poll: Poll, currentYear: number, draft: PollDraft = poll, problems = NO_PROBLEMS): Html {
   const isClosed = Boolean(poll.finalOption)
   return page(
     html`<h1>Edit poll</h1>
-${generalProblem(problem)}
+${generalProblem(problems.general)}
 <form method="post" action="/polls/${poll.id}/edit" novalidate>
 ${textFields(draft, problems)}
-${isClosed ? html`<p class="hint">Reopen the poll to change its options.</p>` : html`<input type="hidden" name="${OPTIONS_FIELD}" value="yes">
-${optionsEditor(draft, currentYear, problems, poll)}`}
+${isClosed ? html`<p class="hint">Reopen the poll to change its options.</p>` : html`${hiddenField(SHOWN_FIELD, shownOptions(poll.options))}${optionsEditor(draft, currentYear, problems, poll)}`}
 <button class="primary">Save changes</button>
 </form>
 <p><a class="secondary" href="/polls/${poll.id}">Go back without saving</a></p>
@@ -129,9 +123,9 @@ ${option.note ? html`<p class="note">${option.note}</p>` : ''}
 <form method="post" action="/polls/${poll.id}/edit">
 ${hiddenField('title', title)}
 ${hiddenField('description', description)}
-${hiddenField(OPTIONS_FIELD, 'yes')}
+${hiddenField(SHOWN_FIELD, shownOptions(poll.options))}
 ${options.map(({ id, day, note }) => [hiddenField('option', id ?? ''), hiddenField('day', day), hiddenField('note', note)])}
-${removals.map(({ id }) => hiddenField(CONFIRMED_FIELD, id))}
+${removals.map((option) => hiddenField(CONFIRMED_FIELD, confirmation(poll, option)))}
 <button class="primary">Remove and save changes</button>
 <button class="secondary" name="${KEEP_FIELD}" value="yes">Keep ${isOne ? 'it' : 'them'} and continue editing</button>
 </form>`)
@@ -169,8 +163,8 @@ ${generalProblem(problems.options)}
 <div class="bands" id="options">
 ${options.map((option, index) => {
   const problem = problems.byOption.get(index)
-  const isAnswered = poll && option.id !== undefined && namesBehind(poll, option.id).length > 0
-  return isAnswered ? lockedOption(option, currentYear, problem) : optionFields(option, currentYear, `option-problem-${index}`, problem)
+  const isLocked = poll && option.id !== undefined && isAnswered(poll, option.id)
+  return isLocked ? lockedOption(option, currentYear, problem) : optionFields(option, currentYear, `option-problem-${index}`, problem)
 })}
 </div>`
 }
@@ -185,29 +179,27 @@ ${optionFields(undefined, currentYear)}
 /** One Option in the form. Only one that the Poll already has can move to another day: a new one is added again instead. */
 function optionFields(option: OptionDraft | undefined, currentYear: number, problemId = '', problem?: string): Html {
   const isMissingDay = option !== undefined && !isDay(option.day)
-  const day = option && !isMissingDay ? formatDay(option.day, currentYear) : ''
   const dayField = option?.id === undefined
     ? hiddenField('day', option?.day ?? '')
     : html`<input type="date" name="day" autocomplete="off" aria-label="Day" value="${option.day}"${invalid(problemId, isMissingDay ? problem : undefined)}>`
-  return html`<div class="band" role="group" aria-label="${day}">
-<div class="row"><h2>${day}</h2><button type="button" class="quiet" data-action="remove">Remove</button></div>
-${hiddenField('option', option?.id ?? '')}${dayField}
+  return editorBand(option && !isMissingDay ? formatDay(option.day, currentYear) : '', html`${hiddenField('option', option?.id ?? '')}${dayField}
 <input name="note" autocomplete="off" enterkeyhint="done" aria-label="Note" placeholder="Add a note, like “from 19:00”" value="${option?.note ?? ''}"${invalid(problemId, isMissingDay ? undefined : problem)}>
-${problemText(problemId, problem)}
-<button type="button" class="quiet" data-action="repeat">Add this day again</button>
-</div>
-`
+${problemText(problemId, problem)}`)
 }
 
 /** An answered Option in the form. It can only be removed, so that nobody's Answer ends up meaning something else. */
 function lockedOption({ id, day, note }: OptionDraft, currentYear: number, problem?: string): Html {
-  const text = formatDay(day, currentYear)
-  return html`<div class="band" role="group" aria-label="${text}">
-<div class="row"><h2>${text}</h2><button type="button" class="quiet" data-action="remove">Remove</button></div>
-${note ? html`<p class="note">${note}</p>` : ''}
+  return editorBand(formatDay(day, currentYear), html`${note ? html`<p class="note">${note}</p>` : ''}
 ${hiddenField('option', id ?? '')}${hiddenField('day', day)}${hiddenField('note', note)}
 <p class="hint">Already answered, so the day and note can’t change.</p>
-${generalProblem(problem)}
+${generalProblem(problem)}`)
+}
+
+/** What poll-form.js needs in the band of every Option. */
+function editorBand(day: string, content: Html): Html {
+  return html`<div class="band" role="group" aria-label="${day}">
+<div class="row"><h2>${day}</h2><button type="button" class="quiet" data-action="remove">Remove</button></div>
+${content}
 <button type="button" class="quiet" data-action="repeat">Add this day again</button>
 </div>
 `
@@ -268,8 +260,7 @@ ${ownVote && !problems ? savedNotice(ownVote, unanswered.filter(Boolean).length)
 ${generalProblem(problems?.haveOptionsChanged ? `The options changed while you were voting, so your ${ownVote ? 'changes aren’t' : 'vote isn’t'} saved yet.` : undefined)}
 <form method="post" action="/polls/${poll.id}" id="vote" novalidate>
 ${ownVote ? html`<input type="hidden" name="${CHANGE_FIELD}" value="yes">` : ''}
-<input type="hidden" name="${SHOWN_FIELD}" value="${shownOptions(poll.options)}">
-${optionBands(poll, currentYear, ownVote, (option, index) => answerButtons(option, currentYear, draft.answers.get(option.id), unanswered[index], problems?.isIncomplete))}
+${hiddenField(SHOWN_FIELD, shownOptions(poll.options))}${optionBands(poll, currentYear, ownVote, (option, index) => answerButtons(option, currentYear, draft.answers.get(option.id), unanswered[index], problems?.isIncomplete))}
 <label for="name">Your name</label>
 <input id="name" name="name" autocomplete="given-name" value="${draft.name}"${invalid('name-problem', problems?.name)}>
 ${problemText('name-problem', problems?.name)}

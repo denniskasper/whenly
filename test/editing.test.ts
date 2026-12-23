@@ -193,6 +193,26 @@ describe('an answered Option', () => {
     assert.equal((await results()).length, 3)
   })
 
+  it('is shown in the order of the Poll page when it is kept', async (t) => {
+    const { organizer, path, vote } = await startPoll(t, { options: [['2026-03-14', 'brunch'], ['2026-03-14', 'dinner'], ['2026-03-15', '']] })
+    await vote('Kim', 'yes', 'no', 'no')
+    const page = await textOf(organizer.editPoll(path, ({ options }) => ({ options: [...options.slice(1), newOption('2026-03-14', 'tea')] })))
+
+    const kept = await textOf(organizer.post(`${path}/edit`, [...editFields(editEntryOn(page)), ['keep', 'yes']]))
+    assert.deepEqual(editEntryOn(kept).options.map(({ note }) => note), ['brunch', 'dinner', 'tea', ''])
+  })
+
+  it('asks again when it received another Answer after the confirmation', async (t) => {
+    const { organizer, path, vote } = await startPoll(t)
+    await vote('Kim', 'yes', 'no', 'no')
+    const page = await textOf(organizer.editPoll(path, ({ options }) => ({ options: options.slice(1) })))
+    await vote('Alex', 'yes', 'no', 'no')
+
+    const again = await textOf(organizer.post(`${path}/edit`, editFields(editEntryOn(page))))
+    assert.match(again, /2 answers: Kim, Alex/)
+    assert.equal((await organizer.post(`${path}/edit`, editFields(editEntryOn(again)))).status, 303)
+  })
+
   it('asks again when another Option to be removed was answered after the confirmation', async (t) => {
     const { app, organizer, path } = await startPoll(t)
     const friend = new Browser(app)
@@ -205,6 +225,43 @@ describe('an answered Option', () => {
     const again = await textOf(organizer.post(`${path}/edit`, editFields(editEntryOn(page))))
     assert.match(again, /Remove these options\?/)
     assert.deepEqual(bands(again), ['Sat 14 March', 'brunch', 'Wed 1 April'])
+  })
+})
+
+describe('an Edit poll page opened before the Options changed elsewhere', () => {
+  const refuses = async (response: Response) => {
+    assert.equal(response.status, 409)
+    const page = await response.text()
+    assert.match(page, /The options changed after you opened this page\. They are shown here as they are now, so make your changes to them again\./)
+    return editEntryOn(page)
+  }
+
+  it('never undoes the newer change, and keeps the title entered', async (t) => {
+    const { organizer, path } = await startPoll(t)
+    const changes: ((options: ReturnType<typeof editEntryOn>['options']) => typeof options)[] = [
+      (options) => [...options, newOption('2026-04-01')],
+      (options) => options.slice(1),
+      ([first, ...others]) => [{ ...first!, note: 'dinner' }, ...others],
+    ]
+    for (const change of changes) {
+      const stale = await organizer.openEdit(path)
+      await organizer.editPoll(path, ({ options }) => ({ options: change(options) }))
+      const newer = (await organizer.openEdit(path)).entry
+
+      const returned = await refuses(await stale.send({ title: 'New title' }))
+      assert.deepEqual(returned, { ...newer, title: 'New title' })
+      assert.deepEqual((await organizer.openEdit(path)).entry, newer)
+      assert.equal((await organizer.post(`${path}/edit`, editFields({ ...returned, title: newer.title }))).status, 303)
+    }
+  })
+
+  it('cannot remove Options through an outdated confirmation either', async (t) => {
+    const { organizer, path, vote } = await startPoll(t)
+    await vote('Kim', 'yes', 'no', 'no')
+    const page = await textOf(organizer.editPoll(path, ({ options }) => ({ options: options.slice(1) })))
+    await organizer.editPoll(path, ({ options }) => ({ options: [...options, newOption('2026-04-01')] }))
+
+    await refuses(await organizer.post(`${path}/edit`, editFields(editEntryOn(page))))
   })
 })
 

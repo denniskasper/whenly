@@ -1,6 +1,6 @@
 import type { OptionAnswers } from './assets/results.js'
 import { firstText, tooLong, type FormFields } from './form.ts'
-import type { Poll, PollOption } from './polls.ts'
+import { optionKey, type Poll, type PollOption } from './polls.ts'
 
 const LIMITS = { nameLength: 40, mostVotes: 50 }
 
@@ -30,19 +30,6 @@ export const CHANGE_FIELD = 'change'
 /** The name of the form field that holds the Answer to an Option. An Answer to what the Option said before it changed doesn't fit. */
 export function answerField(option: PollOption): string {
   return `answer-${optionKey(option)}`
-}
-
-/** The name of the form field that holds which Options the form shows. */
-export const SHOWN_FIELD = 'shown'
-
-/** Tells whether two forms show the same Options. */
-export function shownOptions(options: PollOption[]): string {
-  return options.map(optionKey).join(' ')
-}
-
-/** Differs for every Option and for everything that it has said so far. */
-function optionKey({ id, revision }: PollOption): string {
-  return `${id}-${revision}`
 }
 
 /** Reads a submitted Vote. Answers to Options that were removed or changed since are left out. */
