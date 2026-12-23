@@ -77,7 +77,10 @@ Before you commit, run the same checks as the pull requests:
 pnpm typecheck
 pnpm lint
 pnpm test
+pnpm test:browser
 ```
+
+The last one votes in a real browser at phone size. Download that browser once with `pnpm exec playwright install --only-shell chromium`.
 
 ## Licence
 
