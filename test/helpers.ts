@@ -134,6 +134,29 @@ export class Browser {
     return this.post(`${path}/reopen`)
   }
 
+  /** Follows "Delete" next to a name under "Manage poll" and returns the page that asks first and a way to confirm it. */
+  async openVoteDeletion(path: string, name: string) {
+    const page = await textOf(this.get(path))
+    const link = deletableVotes(page).find((vote) => vote.name === name)?.link
+    assert.ok(link, `the vote of ${name} can be deleted`)
+    return this.#openDeletion(link)
+  }
+
+  /** Follows "Delete poll" and returns the page that asks first and a way to confirm it. */
+  async openPollDeletion(path: string) {
+    const [, link] = /<a [^>]*href="([^"]*)"[^>]*>Delete poll</.exec(await textOf(this.get(path))) ?? []
+    assert.ok(link, 'the poll can be deleted')
+    return this.#openDeletion(link)
+  }
+
+  async #openDeletion(link: string) {
+    const response = await this.get(link)
+    assert.equal(response.status, 200)
+    const page = await response.text()
+    const [, action = ''] = /<form method="post" action="([^"]*)"/.exec(page) ?? []
+    return { page, link, action, confirm: () => this.post(action) }
+  }
+
   /** Opens the Edit poll page and returns what it holds and a way to send it, like a page left open in a tab. */
   async openEdit(path: string) {
     const page = await textOf(this.get(`${path}/edit`))
@@ -275,6 +298,12 @@ export function resultsOn(page: string) {
       leads: band.includes('Most yeses so far'),
     }
   })
+}
+
+/** The Votes listed under "Manage poll", with the links to delete them. */
+export function deletableVotes(page: string) {
+  const [, manage = ''] = page.split('<section class="manage">')
+  return [...manage.matchAll(/<li[^>]*>\s*<span>([^<]*)<\/span>\s*<a [^>]*href="([^"]*)"/g)].map(([, name = '', link = '']) => ({ name, link }))
 }
 
 /** What a Poll page has filled in: the name and the Answers in the order of the Options. */

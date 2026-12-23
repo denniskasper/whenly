@@ -176,7 +176,8 @@ button {
 }
 .primary + .secondary,
 .secondary + .secondary,
-.secondary + form {
+.secondary + form,
+.manage form + p + .secondary {
   margin-top: 0.5rem;
 }
 .quiet {
@@ -383,6 +384,23 @@ h1 + .problem,
   margin: 0.25rem 0 0.5rem;
   color: var(--muted);
   font-size: 0.875rem;
+}
+
+.manage h3 {
+  margin: 1.375rem 0 0.25rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.votes {
+  margin: 0 0 1.375rem;
+  padding: 0;
+  list-style: none;
+}
+.votes li {
+  border-bottom: 1px solid var(--line);
+}
+.votes a {
+  flex: none;
 }
 
 .new {

@@ -8,6 +8,8 @@ import {
   confirmation,
   CONFIRMED_FIELD,
   confirmRemovalPage,
+  deletePollPage,
+  deleteVotePage,
   editPollPage,
   KEEP_FIELD,
   messagePage,
@@ -24,7 +26,7 @@ import { findOwnVote, giveSecret, newSecret } from './participant.ts'
 import { changesOptions, checkEdit, findAnsweredRemovals, findProblems, isOutdated, keepOptions, newPollId, readPollDraft } from './polls.ts'
 import { isForgedChange, privateResponses } from './protection.ts'
 import { openStorage } from './storage.ts'
-import { CHANGE_FIELD, findVoteProblems, FULL_POLL, isFull, readVoteDraft } from './votes.ts'
+import { CHANGE_FIELD, findVote, findVoteProblems, FULL_POLL, isFull, readVoteDraft } from './votes.ts'
 
 /** Leaves ample room for the largest Poll form. */
 const LARGEST_BODY_BYTES = 100_000
@@ -202,6 +204,38 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
     const poll = storage.findPoll(c.req.param('id'))
     if (!poll) return c.html(missingPollPage(), 404)
     storage.reopenPoll(poll.id)
+    return c.redirect(`/polls/${poll.id}`, 303)
+  })
+
+  app.get('/polls/:id/delete', async (c) => {
+    if (!(await organizer.isSignedIn(c))) return c.redirect('/', 303)
+    const poll = storage.findPoll(c.req.param('id'))
+    return poll ? c.html(deletePollPage(poll)) : c.html(missingPollPage(), 404)
+  })
+
+  app.post('/polls/:id/delete', async (c) => {
+    if (!(await organizer.isSignedIn(c))) return c.html(signedOutPage('delete the poll'), 403)
+    const poll = storage.findPoll(c.req.param('id'))
+    if (!poll) return c.html(missingPollPage(), 404)
+    storage.deletePoll(poll.id)
+    return c.redirect('/', 303)
+  })
+
+  app.get('/polls/:id/votes/:vote/delete', async (c) => {
+    if (!(await organizer.isSignedIn(c))) return c.redirect('/', 303)
+    const poll = storage.findPoll(c.req.param('id'))
+    if (!poll) return c.html(missingPollPage(), 404)
+    const vote = findVote(poll, c.req.param('vote'))
+    return vote ? c.html(deleteVotePage(poll, vote)) : c.redirect(`/polls/${poll.id}`, 303)
+  })
+
+  app.post('/polls/:id/votes/:vote/delete', async (c) => {
+    if (!(await organizer.isSignedIn(c))) return c.html(signedOutPage('delete the vote'), 403)
+    const poll = storage.findPoll(c.req.param('id'))
+    if (!poll) return c.html(missingPollPage(), 404)
+    const vote = findVote(poll, c.req.param('vote'))
+    // After a double tap it's already gone, which is what the Organizer wanted.
+    if (vote) storage.deleteVote(vote.id)
     return c.redirect(`/polls/${poll.id}`, 303)
   })
 

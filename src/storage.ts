@@ -54,6 +54,8 @@ export function openStorage(path: string) {
   mkdirSync(dirname(path), { recursive: true })
   const database = new DatabaseSync(path)
   try {
+    // Otherwise deleted names stay readable in the file until something else overwrites them.
+    database.exec('PRAGMA secure_delete = ON')
     upgrade(database)
   } catch (error) {
     database.close()
@@ -133,6 +135,16 @@ export function openStorage(path: string) {
         database.prepare('DELETE FROM answer WHERE vote_id = ?').run(voteId)
         addAnswers(database, voteId, answers)
       })
+    },
+
+    /** Its Options, Votes and Answers go with it. */
+    deletePoll: (id: string): void => {
+      database.prepare('DELETE FROM poll WHERE id = ?').run(id)
+    },
+
+    /** Its Answers go with it. */
+    deleteVote: (id: number): void => {
+      database.prepare('DELETE FROM vote WHERE id = ?').run(id)
     },
 
     /** Newest first. */

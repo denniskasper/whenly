@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-// Only for what Whenly can't do itself yet or on request: deleting a Vote and keeping the database busy.
+// Only for what Whenly can't do on request: keeping the database busy.
 // eslint-disable-next-line no-restricted-imports
 import { DatabaseSync } from 'node:sqlite'
 import { describe, it } from 'node:test'
@@ -329,18 +329,13 @@ describe('changing a Vote', () => {
   })
 
   it('becomes voting again when the Vote was deleted in the meantime', async (t) => {
-    const databasePath = join(temporaryDirectory(t), 'whenly.db')
-    const { app, path, results } = await startPoll(t, { databasePath })
+    const { app, organizer, path, results } = await startPoll(t)
     const friend = new Browser(app)
     await friend.vote(path, 'Kim', ['yes', 'no', 'yes'])
     const openTab = await friend.openPoll(path)
-    const deleteVotes = () => {
-      const other = new DatabaseSync(databasePath)
-      other.exec('DELETE FROM vote')
-      other.close()
-    }
+    const deleteVote = async () => (await organizer.openVoteDeletion(path, 'Kim')).confirm()
 
-    deleteVotes()
+    await deleteVote()
     const page = await textOf(friend.get(path))
     assert.match(page, /Save vote/)
     assert.deepEqual(enteredOn(page), { name: '', answers: [undefined, undefined, undefined] })
@@ -348,7 +343,7 @@ describe('changing a Vote', () => {
     assert.match(await textOf(friend.get(path)), /Your vote is saved, Kim\./)
     assert.deepEqual((await results()).map(({ count }) => count), ['0 of 1', '0 of 1', '1 of 1'])
 
-    deleteVotes()
+    await deleteVote()
     assert.equal((await friend.vote(path, 'Kim', ['yes', 'yes', 'yes'])).status, 303)
     assert.equal((await results())[0]?.count, '1 of 1')
   })

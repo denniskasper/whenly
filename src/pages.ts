@@ -52,13 +52,17 @@ ${polls.length > 0 ? polls.map((poll) => pollBand(poll, currentYear)) : html`<p 
 }
 
 function pollBand({ id, title, optionCount, voteCount, finalOption }: PollSummary, currentYear: number): Html {
-  const votes = voteCount === 0 ? 'No votes yet' : voteCount === 1 ? '1 vote' : `${voteCount} votes`
+  const votes = voteCount === 0 ? 'No votes yet' : countVotes(voteCount)
   return html`<a class="band" href="/polls/${id}">
 <h2>${title}</h2>
 ${finalOption ? html`<p>Final option: ${describeOption(finalOption, currentYear)}</p>` : ''}
 <p>${votes}, ${optionCount} options</p>
 </a>
 `
+}
+
+function countVotes(count: number): string {
+  return count === 1 ? '1 vote' : `${count} votes`
 }
 
 const EMPTY_DRAFT: PollDraft = { title: '', description: '', options: [] }
@@ -309,7 +313,38 @@ ${poll.finalOption ? html`<form method="post" action="/polls/${poll.id}/reopen">
 <button class="secondary">Reopen poll</button>
 </form>
 <p>Reopening clears the final option and keeps all votes.</p>` : html`<a class="secondary" href="/polls/${poll.id}/close">Close poll</a>`}
+${poll.votes.length > 0 ? voteList(poll) : ''}
+<a class="secondary" href="/polls/${poll.id}/delete">Delete poll</a>
 </section>`
+}
+
+function voteList({ id: pollId, votes }: Poll): Html {
+  return html`<h3 id="votes">Votes</h3>
+<ul class="votes" aria-labelledby="votes">
+${votes.map(({ id, name }) => html`<li class="row"><span>${name}</span><a class="quiet" href="/polls/${pollId}/votes/${id}/delete" aria-label="Delete ${name}’s vote">Delete</a></li>
+`)}
+</ul>`
+}
+
+/** Asks before a Poll is deleted. */
+export function deletePollPage({ id, title, options, votes }: Poll): Html {
+  const contents = votes.length === 0 ? `${options.length} options` : `${options.length} options and ${countVotes(votes.length)}`
+  return page(html`<h1>Delete “${title}”?</h1>
+<p class="lede">The poll with its ${contents} will be deleted for good, and its link will stop working.</p>
+<form method="post" action="/polls/${id}/delete">
+<button class="primary">Delete poll</button>
+</form>
+<p><a class="secondary" href="/polls/${id}">Keep the poll</a></p>`)
+}
+
+/** Asks before a Vote is deleted. */
+export function deleteVotePage({ id: pollId, finalOption }: Poll, { id, name }: Vote): Html {
+  return page(html`<h1>Delete ${name}’s vote?</h1>
+<p class="lede">The name and its answers will be deleted for good.${finalOption ? '' : ` ${name} can then vote again.`}</p>
+<form method="post" action="/polls/${pollId}/votes/${id}/delete">
+<button class="primary">Delete vote</button>
+</form>
+<p><a class="secondary" href="/polls/${pollId}">Keep the vote</a></p>`)
 }
 
 function managePollScripts(isOrganizer: boolean): string[] {

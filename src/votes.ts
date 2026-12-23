@@ -42,6 +42,11 @@ export function readVoteDraft(fields: FormFields, options: PollOption[]): VoteDr
   return { name: firstText(fields['name']), answers }
 }
 
+/** The Vote of a Poll with this id, as it appears in an address. */
+export function findVote({ votes }: Poll, voteId: string): Vote | undefined {
+  return votes.find(({ id }) => String(id) === voteId)
+}
+
 /** The Answers to each Option of a Poll, in the order of the Options. */
 export function answersByOption({ options, votes }: Poll): OptionAnswers[] {
   return options.map(({ id }) => {
