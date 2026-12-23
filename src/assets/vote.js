@@ -53,6 +53,7 @@ function update() {
       return {
         yes: answer === 'yes' ? [...saved.yes, me] : saved.yes,
         no: answer === 'no' ? [...saved.no, me] : saved.no,
+        missing: !answer && isChange ? [...saved.missing, me] : saved.missing,
         voteCount: answer && !isChange ? saved.voteCount + 1 : saved.voteCount,
       }
     }),
@@ -67,7 +68,8 @@ function update() {
     setText(band, '.tag', result.tag)
     setText(band, '[data-names=yes]', result.yes)
     setText(band, '[data-names=no]', result.no)
-    // Only there after trying to save too early.
+    setText(band, '[data-names=missing]', result.missing)
+    // Only there after trying to save too early or when Options were added since voting.
     setText(band, '.problem', unanswered[index] ?? '')
   })
 }

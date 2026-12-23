@@ -1,7 +1,7 @@
-// The calendar on the New poll page. The form itself holds the Options, so what is on the
+// The calendar on the New poll and Edit poll pages. The form itself holds the Options, so what is on the
 // page is what gets sent, including Options that came back from the server with a problem.
 
-import { formatDay, MONTHS } from './dates.js'
+import { formatDay, isDay, MONTHS } from './dates.js'
 import { element } from './element.js'
 
 const options = element('options')
@@ -44,7 +44,21 @@ options.addEventListener('click', ({ target }) => {
   update()
 })
 
-// "Done" on a phone's keyboard would otherwise create the Poll halfway through the Notes.
+// The day of an Option that the Poll already has can be changed in place. While someone types,
+// the field is empty or holds a year like 0002, so nothing follows it until the day is usable.
+options.addEventListener('change', ({ target }) => {
+  if (!isDayField(target) || !isUsable(target)) return
+  target.dataset['chosen'] = target.value
+  nameBand(target.closest('.band'), target.value)
+  update()
+})
+options.addEventListener('focusout', ({ target }) => {
+  if (!isDayField(target) || isUsable(target)) return
+  target.value = target.dataset['chosen'] ?? target.defaultValue
+  update()
+})
+
+// "Done" on a phone's keyboard would otherwise send the form halfway through the Notes.
 options.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement)) return
   event.preventDefault()
@@ -119,14 +133,38 @@ function update() {
 function addOption(day) {
   const band = /** @type {DocumentFragment} */ (blank.content.cloneNode(true)).querySelector('.band')
   if (!band) throw new Error('The page has no blank option.')
-  const text = formatDay(day, now.getFullYear())
-  band.setAttribute('aria-label', text)
+  nameBand(band, day)
   band.classList.add('new')
-  const heading = band.querySelector('h2')
-  if (heading) heading.textContent = text
   field(band, 'day').value = day
   options.insertBefore(band, bands().find((other) => dayOf(other) > day) ?? null)
   return band
+}
+
+/**
+ * @param {Element | null} band
+ * @param {string} day
+ */
+function nameBand(band, day) {
+  const text = formatDay(day, now.getFullYear())
+  band?.setAttribute('aria-label', text)
+  const heading = band?.querySelector('h2')
+  if (heading) heading.textContent = text
+}
+
+/**
+ * @param {EventTarget | null} target
+ * @returns {target is HTMLInputElement}
+ */
+function isDayField(target) {
+  return target instanceof HTMLInputElement && target.type === 'date'
+}
+
+/**
+ * Whether a day field holds a day that can be proposed. One that has passed may stay.
+ * @param {HTMLInputElement} dayField
+ */
+function isUsable({ value, defaultValue }) {
+  return isDay(value) && (value >= today || value === defaultValue)
 }
 
 function bands() {

@@ -170,6 +170,15 @@ button {
   font-weight: 500;
   text-decoration: none;
 }
+.hint {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.primary + .secondary,
+.secondary + .secondary,
+.secondary + form {
+  margin-top: 0.5rem;
+}
 .quiet {
   min-height: 2.75rem;
   padding: 0;
@@ -214,7 +223,8 @@ a.band:focus-visible {
 .band .problem {
   margin-top: 0.5rem;
 }
-.problem:empty {
+.problem:empty,
+.names:empty {
   display: none;
 }
 .row {
@@ -359,6 +369,7 @@ fieldset input:focus-visible + span {
 .final .note {
   margin-top: 0.25rem;
 }
+h1 + .problem,
 .final + .problem {
   margin-top: 1rem;
 }

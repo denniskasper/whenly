@@ -5,7 +5,7 @@ import { join } from 'node:path'
 // eslint-disable-next-line no-restricted-imports
 import { DatabaseSync } from 'node:sqlite'
 import { describe, it } from 'node:test'
-import { Browser, startPoll, temporaryDirectory, textOf, voteFields } from './helpers.ts'
+import { Browser, enteredOn, startPoll, temporaryDirectory, textOf, voteFields } from './helpers.ts'
 
 describe('voting', () => {
   it('needs only the link and a name, and shows everyone the result', async (t) => {
@@ -48,15 +48,6 @@ describe('voting', () => {
     assert.doesNotMatch(page, /<b>/)
   })
 })
-
-/** What a Poll page has filled in: the name and the Answers in the order of the Options. */
-function enteredOn(page: string) {
-  const [, name] = /<input id="name"[^>]*value="([^"]*)"/.exec(page) ?? []
-  const answers = [...page.matchAll(/<fieldset[^]*?<\/fieldset>/g)].map(
-    ([group]) => /value="(yes|no)" checked/.exec(group)?.[1],
-  )
-  return { name, answers }
-}
 
 describe('the Options with the most yeses', () => {
   it('are not marked while there are no yeses', async (t) => {

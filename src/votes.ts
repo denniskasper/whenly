@@ -27,17 +27,30 @@ export function nameKey(name: string): string {
 /** The name of the form field that marks a form as changing a Vote instead of casting one. assets/vote.js looks for it too. */
 export const CHANGE_FIELD = 'change'
 
-/** The name of the form field that holds the Answer to an Option. */
-export function answerField(optionId: number): string {
-  return `answer-${optionId}`
+/** The name of the form field that holds the Answer to an Option. An Answer to what the Option said before it changed doesn't fit. */
+export function answerField(option: PollOption): string {
+  return `answer-${optionKey(option)}`
 }
 
-/** Reads a submitted Vote. Answers to Options that the Poll no longer has are left out. */
+/** The name of the form field that holds which Options the form shows. */
+export const SHOWN_FIELD = 'shown'
+
+/** Tells whether two forms show the same Options. */
+export function shownOptions(options: PollOption[]): string {
+  return options.map(optionKey).join(' ')
+}
+
+/** Differs for every Option and for everything that it has said so far. */
+function optionKey({ id, revision }: PollOption): string {
+  return `${id}-${revision}`
+}
+
+/** Reads a submitted Vote. Answers to Options that were removed or changed since are left out. */
 export function readVoteDraft(fields: FormFields, options: PollOption[]): VoteDraft {
   const answers = new Map<number, Answer>()
-  for (const { id } of options) {
-    const answer = firstText(fields[answerField(id)])
-    if (answer === 'yes' || answer === 'no') answers.set(id, answer)
+  for (const option of options) {
+    const answer = firstText(fields[answerField(option)])
+    if (answer === 'yes' || answer === 'no') answers.set(option.id, answer)
   }
   return { name: firstText(fields['name']), answers }
 }
@@ -45,8 +58,8 @@ export function readVoteDraft(fields: FormFields, options: PollOption[]): VoteDr
 /** The Answers to each Option of a Poll, in the order of the Options. */
 export function answersByOption({ options, votes }: Poll): OptionAnswers[] {
   return options.map(({ id }) => {
-    const names = (answer: Answer) => votes.filter(({ answers }) => answers.get(id) === answer).map(({ name }) => name)
-    return { yes: names('yes'), no: names('no'), voteCount: votes.length }
+    const names = (answer?: Answer) => votes.filter(({ answers }) => answers.get(id) === answer).map(({ name }) => name)
+    return { yes: names('yes'), no: names('no'), missing: names(), voteCount: votes.length }
   })
 }
 
@@ -55,6 +68,8 @@ export type VoteProblems = {
   name?: string
   /** Whether Answers are missing. */
   isIncomplete?: boolean
+  /** Whether that's because the Options changed since the friend opened the form. */
+  haveOptionsChanged?: boolean
   /** About something other than what the friend entered. */
   general?: string
 }

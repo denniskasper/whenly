@@ -134,6 +134,18 @@ export class Browser {
     return this.post(`${path}/reopen`)
   }
 
+  /** Opens the Edit poll page and returns what it holds and a way to send it, like a page left open in a tab. */
+  async openEdit(path: string) {
+    const page = await textOf(this.get(`${path}/edit`))
+    const entry = editEntryOn(page)
+    return { page, entry, send: (change: Partial<EditEntry> = {}) => this.post(`${path}/edit`, editFields({ ...entry, ...change })) }
+  }
+
+  async editPoll(path: string, change: (entry: EditEntry) => Partial<EditEntry>): Promise<Response> {
+    const { entry, send } = await this.openEdit(path)
+    return send(change(entry))
+  }
+
   async isSignedIn(): Promise<boolean> {
     return (await (await this.get('/')).text()).includes('Your polls')
   }
@@ -154,6 +166,54 @@ export class Browser {
     }
     return response
   }
+}
+
+type EditOption = { id: string; day: string; note: string }
+
+/** What the Edit poll page holds. */
+export type EditEntry = {
+  title: string
+  description: string
+  options: EditOption[]
+  /** The fields that only the page itself fills in. */
+  others: [string, string][]
+}
+
+/** An Option added on the Edit poll page. */
+export function newOption(day: string, note = ''): EditOption {
+  return { id: '', day, note }
+}
+
+/** Reads everything that the Edit poll page, or the page that asks for confirmation, would send. */
+export function editEntryOn(page: string): EditEntry {
+  const [content = ''] = page.split('<template')
+  const fields: [string, string][] = [...content.matchAll(/<input([^>]*)>/g)].map(([, attributes = '']) => [
+    / name="([^"]*)"/.exec(attributes)?.[1] ?? '',
+    unescape(/ value="([^"]*)"/.exec(attributes)?.[1] ?? ''),
+  ])
+  const [, description] = /<textarea[^>]*>([^<]*)</.exec(content) ?? []
+  const values = (name: string) => fields.filter(([field]) => field === name).map(([, value]) => value)
+  const days = values('day')
+  const notes = values('note')
+  return {
+    title: values('title')[0] ?? '',
+    description: description === undefined ? (values('description')[0] ?? '') : unescape(description),
+    options: values('option').map((id, index) => ({ id, day: days[index] ?? '', note: notes[index] ?? '' })),
+    others: fields.filter(([name]) => !['title', 'description', 'option', 'day', 'note'].includes(name)),
+  }
+}
+
+export function editFields({ title, description, options, others }: EditEntry): [string, string][] {
+  return [
+    ['title', title],
+    ['description', description],
+    ...options.flatMap(({ id, day, note }): [string, string][] => [['option', id], ['day', day], ['note', note]]),
+    ...others,
+  ]
+}
+
+function unescape(text: string): string {
+  return text.replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
 }
 
 /** Everything the form on a Poll page sends once it's filled in. */
@@ -196,6 +256,13 @@ export async function startPoll(t: TestContext, { options = THREE_OPTIONS, datab
   return { app, organizer, path, vote, results }
 }
 
+/** The headings and Notes of the bands on a page, in order. */
+export function bands(page: string): string[] {
+  // Outside the bands, "Manage poll" has a heading too.
+  const [content = ''] = page.split('<section class="manage">')
+  return [...content.matchAll(/<(?:h2|p class="note")>([^<]*)</g)].map(([, text = '']) => text)
+}
+
 /** What the bands of a Poll page say, in order. */
 export function resultsOn(page: string) {
   return [...page.matchAll(/<section class="band[^]*?<\/section>/g)].map(([band]) => {
@@ -208,4 +275,13 @@ export function resultsOn(page: string) {
       leads: band.includes('Most yeses so far'),
     }
   })
+}
+
+/** What a Poll page has filled in: the name and the Answers in the order of the Options. */
+export function enteredOn(page: string) {
+  const [, name] = /<input id="name"[^>]*value="([^"]*)"/.exec(page) ?? []
+  const answers = [...page.matchAll(/<fieldset[^]*?<\/fieldset>/g)].map(
+    ([group]) => /value="(yes|no)" checked/.exec(group)?.[1],
+  )
+  return { name, answers }
 }

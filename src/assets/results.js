@@ -5,6 +5,7 @@
  * @typedef {object} OptionAnswers
  * @property {string[]} yes The names behind yes.
  * @property {string[]} no The names behind no.
+ * @property {string[]} missing The names of those who voted without an Answer to this Option.
  * @property {number} voteCount All Votes, including those without an Answer to this Option.
  */
 
@@ -16,7 +17,7 @@
  */
 export function describeResults(options, isClosed = false) {
   const most = Math.max(...options.map(({ yes }) => yes.length))
-  return options.map(({ yes, no, voteCount }) => {
+  return options.map(({ yes, no, missing, voteCount }) => {
     const leads = !isClosed && yes.length > 0 && yes.length === most
     return {
       leads,
@@ -25,13 +26,14 @@ export function describeResults(options, isClosed = false) {
       fill: `${voteCount === 0 ? 0 : Math.round((yes.length / voteCount) * 100)}%`,
       yes: describeNames('yes', yes),
       no: describeNames('no', no),
+      missing: missing.length === 0 ? '' : describeNames('not answered', missing),
     }
   })
 }
 
 /**
  * "2 yes: Alex, Kim"
- * @param {'yes' | 'no'} answer
+ * @param {'yes' | 'no' | 'not answered'} answer
  * @param {string[]} names
  */
 function describeNames(answer, names) {

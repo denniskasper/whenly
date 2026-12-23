@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { Poll, PollDraft, PollSummary } from './polls.ts'
+import type { Option, Poll, PollDraft, PollSummary } from './polls.ts'
 import { nameKey, type Answer, type Vote, type VoteDraft } from './votes.ts'
 
 /**
@@ -45,6 +45,8 @@ const MIGRATIONS = [
   `ALTER TABLE vote ADD COLUMN changed_at INTEGER`,
   // Set exactly while the Poll is closed.
   `ALTER TABLE poll ADD COLUMN final_option_id INTEGER REFERENCES option (id)`,
+  // Goes up whenever the day or Note changes.
+  `ALTER TABLE option ADD COLUMN revision INTEGER NOT NULL DEFAULT 0`,
 ]
 
 /** Opens the database, creating or upgrading it first. */
@@ -64,8 +66,27 @@ export function openStorage(path: string) {
         database
           .prepare('INSERT INTO poll (id, title, description, created_at) VALUES (?, ?, ?, ?)')
           .run(id, title, description, createdAt)
-        const addOption = database.prepare('INSERT INTO option (poll_id, day, note) VALUES (?, ?, ?)')
-        for (const { day, note } of options) addOption.run(id, day, note)
+        for (const option of options) addOption(database, id, option)
+      })
+    },
+
+    /** Replaces the title, description and Options. An Option that is left out is deleted with its Answers. */
+    changePoll: (pollId: string, { title, description, options }: PollDraft): void => {
+      inTransaction(database, () => {
+        database.prepare('UPDATE poll SET title = ?, description = ? WHERE id = ?').run(title, description, pollId)
+        const kept = new Set(options.map(({ id }) => id))
+        const deleteOption = database.prepare('DELETE FROM option WHERE id = ?')
+        for (const { id } of database.prepare('SELECT id FROM option WHERE poll_id = ?').all(pollId)) {
+          if (!kept.has(Number(id))) deleteOption.run(Number(id))
+        }
+        const changeOption = database.prepare(
+          `UPDATE option SET day = :day, note = :note, revision = revision + 1
+          WHERE id = :id AND poll_id = :pollId AND (day <> :day OR note <> :note)`,
+        )
+        for (const { id, day, note } of options) {
+          if (id === undefined) addOption(database, pollId, { day, note })
+          else changeOption.run({ id, day, note, pollId })
+        }
       })
     },
 
@@ -73,9 +94,9 @@ export function openStorage(path: string) {
       const poll = database.prepare('SELECT title, description, final_option_id FROM poll WHERE id = ?').get(id)
       if (!poll) return undefined
       const options = database
-        .prepare('SELECT id, day, note FROM option WHERE poll_id = ? ORDER BY day, id')
+        .prepare('SELECT id, day, note, revision FROM option WHERE poll_id = ? ORDER BY day, id')
         .all(id)
-        .map(({ id, day, note }) => ({ id: Number(id), day: String(day), note: String(note) }))
+        .map(({ id, day, note, revision }) => ({ id: Number(id), day: String(day), note: String(note), revision: Number(revision) }))
       return {
         id,
         title: String(poll['title']),
@@ -146,6 +167,10 @@ export function openStorage(path: string) {
       if (database.isOpen) database.close()
     },
   }
+}
+
+function addOption(database: DatabaseSync, pollId: string, { day, note }: Option): void {
+  database.prepare('INSERT INTO option (poll_id, day, note) VALUES (?, ?, ?)').run(pollId, day, note)
 }
 
 function addAnswers(database: DatabaseSync, voteId: number | bigint, answers: VoteDraft['answers']): void {
