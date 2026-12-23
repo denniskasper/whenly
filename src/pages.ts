@@ -3,7 +3,7 @@ import { assetPath } from './assets.ts'
 import { formatDay } from './assets/dates.js'
 import { describeResults, describeUnanswered } from './assets/results.js'
 import type { Option, Poll, PollDraft, PollOption, PollProblems, PollSummary } from './polls.ts'
-import { answerField, answersByOption, type Answer, type VoteDraft, type VoteProblems } from './votes.ts'
+import { answerField, answersByOption, CHANGE_FIELD, type Answer, type Vote, type VoteDraft, type VoteProblems } from './votes.ts'
 
 type Html = ReturnType<typeof html>
 
@@ -133,23 +133,29 @@ export function pollReadyPage({ id }: Poll): Html {
 
 const EMPTY_VOTE: VoteDraft = { name: '', answers: new Map() }
 
-export function pollPage(
-  poll: Poll,
-  currentYear: number,
-  draft = EMPTY_VOTE,
-  problems: VoteProblems = {},
-): Html {
-  const unanswered = problems.isIncomplete ? describeUnanswered(poll.options.map(({ id }) => draft.answers.has(id))) : []
+type VoteForm = {
+  /** The Vote this browser cast. The form then changes it instead of casting one. */
+  ownVote?: Vote | undefined
+  /** What was entered but not saved. */
+  draft?: VoteDraft
+  problems?: VoteProblems
+}
+
+/** The Poll with the form to cast a Vote or change one's own. */
+export function pollPage(poll: Poll, currentYear: number, { ownVote, draft = ownVote ?? EMPTY_VOTE, problems }: VoteForm = {}): Html {
+  const unanswered = problems?.isIncomplete ? describeUnanswered(poll.options.map(({ id }) => draft.answers.has(id))) : []
   return page(
     html`${pollIntroduction(poll)}
+${ownVote && !problems ? html`<p class="notice" role="status">Your vote is saved, ${ownVote.name}. You can change it here.</p>` : ''}
 <form method="post" action="/polls/${poll.id}" id="vote" novalidate>
-${optionBands(poll, currentYear, (option, index) => answerButtons(option, currentYear, draft.answers.get(option.id), unanswered[index]))}
+${ownVote ? html`<input type="hidden" name="${CHANGE_FIELD}" value="yes">` : ''}
+${optionBands(poll, currentYear, ownVote, (option, index) => answerButtons(option, currentYear, draft.answers.get(option.id), unanswered[index]))}
 <label for="name">Your name</label>
-<input id="name" name="name" autocomplete="given-name" value="${draft.name}"${invalid('name-problem', problems.name)}>
-${problemText('name-problem', problems.name)}
-${problems.general ? html`<p class="problem" role="alert" tabindex="-1" autofocus>${problems.general}</p>` : ''}
-<p class="problem" role="alert" id="offline" hidden>You’re offline, so your vote isn’t saved yet. Try again once you’re connected.</p>
-<button class="primary">Save vote</button>
+<input id="name" name="name" autocomplete="given-name" value="${draft.name}"${invalid('name-problem', problems?.name)}>
+${problemText('name-problem', problems?.name)}
+${problems?.general ? html`<p class="problem" role="alert" tabindex="-1" autofocus>${problems.general}</p>` : ''}
+<p class="problem" role="alert" id="offline" hidden>You’re offline, so your ${ownVote ? 'changes aren’t' : 'vote isn’t'} saved yet. Try again once you’re connected.</p>
+<button class="primary">${ownVote ? 'Save changes' : 'Save vote'}</button>
 </form>`,
     'vote.js',
   )
@@ -168,13 +174,16 @@ ${description ? html`<p class="lede description">${description}</p>` : ''}`
 }
 
 /** Every Option with its result, followed by whatever else belongs in its band. */
-function optionBands(poll: Poll, currentYear: number, controls?: (option: PollOption, index: number) => Html): Html {
-  const answers = answersByOption(poll)
-  const results = describeResults(answers)
+function optionBands(poll: Poll, currentYear: number, ownVote?: Vote, controls?: (option: PollOption, index: number) => Html): Html {
+  const otherVotes = poll.votes.filter((vote) => vote !== ownVote)
+  // The browser adds its own name last while someone answers, so it already is last here.
+  const results = describeResults(answersByOption({ ...poll, votes: ownVote ? [...otherVotes, ownVote] : otherVotes }))
+  // For the browser to add its own Answers to. A Vote that is being changed already counts.
+  const otherAnswers = answersByOption({ ...poll, votes: otherVotes }).map((answers) => ({ ...answers, voteCount: poll.votes.length }))
   return html`<div class="bands" id="options">
 ${poll.options.map((option, index) => {
   const { leads, tag, count, fill, yes, no } = results[index]!
-  return html`<section class="band option${leads ? ' leads' : ''}" data-answers="${JSON.stringify(answers[index])}">
+  return html`<section class="band option${leads ? ' leads' : ''}" data-answers="${JSON.stringify(otherAnswers[index])}">
 <svg class="fill" aria-hidden="true"><rect width="${fill}" height="100%"/></svg>
 <div class="result">
 <div><h2>${formatDay(option.day, currentYear)}</h2>

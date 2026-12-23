@@ -7,9 +7,15 @@ const form = /** @type {HTMLFormElement} */ (element('vote'))
 const name = /** @type {HTMLInputElement} */ (element('name'))
 const offline = element('offline')
 
+/** Whether the form changes a Vote, which the counts then already include. */
+const isChange = form.elements.namedItem('change') !== null
+
 const bands = [...form.querySelectorAll('.option')].map((band) => ({
   band,
-  /** @type {import('./results.js').OptionAnswers} */
+  /**
+   * The names are those of the other Participants.
+   * @type {import('./results.js').OptionAnswers}
+   */
   saved: JSON.parse(band.getAttribute('data-answers') ?? ''),
 }))
 
@@ -47,7 +53,7 @@ function update() {
       return {
         yes: answer === 'yes' ? [...saved.yes, me] : saved.yes,
         no: answer === 'no' ? [...saved.no, me] : saved.no,
-        voteCount: answer ? saved.voteCount + 1 : saved.voteCount,
+        voteCount: answer && !isChange ? saved.voteCount + 1 : saved.voteCount,
       }
     }),
   )

@@ -14,6 +14,7 @@ export type VoteDraft = {
 }
 
 export type Vote = VoteDraft & {
+  id: number
   /** Of the secret that only the browser that cast the Vote has. */
   secretHash: string
 }
@@ -22,6 +23,9 @@ export type Vote = VoteDraft & {
 export function nameKey(name: string): string {
   return name.normalize('NFC').toLowerCase()
 }
+
+/** The name of the form field that marks a form as changing a Vote instead of casting one. */
+export const CHANGE_FIELD = 'change'
 
 /** The name of the form field that holds the Answer to an Option. */
 export function answerField(optionId: number): string {
@@ -61,14 +65,17 @@ export function isFull({ votes }: Poll): boolean {
 
 export const FULL_POLL = `This poll is full. It already has ${LIMITS.mostVotes} votes.`
 
-/** Checks a Vote against the rules of its Poll. Returns nothing when it can be cast. */
-export function findVoteProblems({ name, answers }: VoteDraft, poll: Poll): VoteProblems | undefined {
+/**
+ * Checks a Vote against the rules of its Poll. Returns nothing when it can be saved. A
+ * Participant's own Vote is the one being changed, so it doesn't stand in its own way.
+ */
+export function findVoteProblems({ name, answers }: VoteDraft, poll: Poll, ownVote?: Vote): VoteProblems | undefined {
   // Nothing the friend enters would help, so don't ask for changes.
-  if (isFull(poll)) return { general: FULL_POLL }
+  if (!ownVote && isFull(poll)) return { general: FULL_POLL }
 
   const problems: VoteProblems = { isIncomplete: poll.options.some(({ id }) => !answers.has(id)) }
 
-  const sameName = poll.votes.find((vote) => nameKey(vote.name) === nameKey(name))
+  const sameName = poll.votes.find((vote) => vote !== ownVote && nameKey(vote.name) === nameKey(name))
   if (name === '') problems.name = 'Enter your name.'
   else if (name.length > LIMITS.nameLength) problems.name = tooLong('your name', name, LIMITS.nameLength)
   else if (sameName) problems.name = `Someone already voted as ${sameName.name}. Enter a different name.`

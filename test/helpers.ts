@@ -117,8 +117,10 @@ export class Browser {
     const page = await (await this.get(path)).text()
     assert.match(page, /<form method="post"/, 'the poll page has a form')
     const groups = new Set([...page.matchAll(/<input type="radio" name="([^"]*)"/g)].map(([, name = '']) => name))
+    const hidden = [...page.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)"/g)]
     return (name: string, answers: AnswerEntry) => {
       const fields: [string, string][] = [['name', name]]
+      for (const [, field = '', value = ''] of hidden) fields.push([field, value])
       ;[...groups].forEach((group, index) => {
         const answer = answers[index]
         if (answer) fields.push([group, answer])

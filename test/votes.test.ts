@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-// Only to keep the database busy, which another process could do as well.
+// Only for what Whenly can't do itself yet or on request: deleting a Vote and keeping the database busy.
 // eslint-disable-next-line no-restricted-imports
 import { DatabaseSync } from 'node:sqlite'
 import { describe, it, type TestContext } from 'node:test'
@@ -213,7 +213,6 @@ describe('the browser that voted', () => {
 
     const page = await textOf(friend.get(path))
     assert.match(page, /Your vote is saved, Kim\./)
-    assert.doesNotMatch(page, /Save vote|type="radio"/)
     assert.doesNotMatch(await textOf(new Browser(app).get(path)), /Your vote is saved/)
   })
 
@@ -262,6 +261,7 @@ describe('the browser that voted', () => {
     const page = await response.text()
     assert.match(page, /You already voted in this poll as Kim/)
     assert.doesNotMatch(page, /Your vote is saved/)
+    assert.deepEqual(enteredOn(page), { name: 'Alex', answers: ['yes', 'yes', 'yes'] })
     assert.deepEqual((await results()).map(({ count }) => count), ['1 of 1', '0 of 1', '1 of 1'])
   })
 
@@ -281,5 +281,141 @@ describe('the browser that voted', () => {
     assert.match(await textOf(organizer.get(path)), /Your vote is saved, Robin\./)
     assert.equal((await results())[1]?.yes, '1 yes: Robin')
     assert.match(await textOf(organizer.get('/')), /1 vote, 3 options/)
+  })
+})
+
+describe('changing a Vote', () => {
+  it('starts from the saved name and Answers, and updates the Vote instead of adding one', async (t) => {
+    const { app, path, vote, results } = await startPoll(t)
+    const friend = new Browser(app)
+    await friend.vote(path, 'Kim', ['yes', 'no', 'yes'])
+    await vote('Alex', 'yes', 'yes', 'no')
+    assert.deepEqual(enteredOn(await textOf(friend.get(path))), { name: 'Kim', answers: ['yes', 'no', 'yes'] })
+
+    const response = await friend.vote(path, 'Kimberly', ['no', 'yes', 'yes'])
+    assert.equal(response.status, 303)
+    assert.equal(response.headers.get('location'), path)
+
+    const page = await textOf(friend.get(path))
+    assert.match(page, /Your vote is saved, Kimberly\./)
+    assert.deepEqual(enteredOn(page), { name: 'Kimberly', answers: ['no', 'yes', 'yes'] })
+    assert.deepEqual((await results()).map(({ count, yes, no }) => [count, yes, no]), [
+      ['1 of 2', '1 yes: Alex', '1 no: Kimberly'],
+      ['2 of 2', '2 yes: Kimberly, Alex', '0 no'],
+      ['1 of 2', '1 yes: Kimberly', '1 no: Alex'],
+    ])
+  })
+
+  it('keeps the own name free to use, also in another spelling', async (t) => {
+    const { app, path, results } = await startPoll(t)
+    const friend = new Browser(app)
+    await friend.vote(path, 'zoë', ['yes', 'no', 'yes'])
+
+    assert.equal((await friend.vote(path, 'zoë', ['yes', 'yes', 'yes'])).status, 303)
+    assert.equal((await friend.vote(path, 'Zoë', ['yes', 'yes', 'yes'])).status, 303)
+    assert.equal((await results())[1]?.yes, '1 yes: Zoë')
+  })
+
+  it('is refused when the name is taken or an Answer is missing, keeping what was entered', async (t) => {
+    const { app, path, vote, results } = await startPoll(t)
+    const friend = new Browser(app)
+    await friend.vote(path, 'Kim', ['yes', 'no', 'yes'])
+    await vote('Alex', 'no', 'no', 'no')
+    const before = await results()
+
+    const taken = await friend.vote(path, 'ALEX', ['no', 'yes', 'no'])
+    assert.equal(taken.status, 422)
+    const page = await taken.text()
+    assert.match(page, /Someone already voted as Alex\./)
+    assert.doesNotMatch(page, /Your vote is saved/)
+    assert.deepEqual(enteredOn(page), { name: 'ALEX', answers: ['no', 'yes', 'no'] })
+
+    const incomplete = await friend.vote(path, 'Kim', ['no', undefined, 'no'])
+    assert.equal(incomplete.status, 422)
+    assert.match(await incomplete.text(), /1 is left\./)
+    assert.deepEqual(await results(), before)
+  })
+
+  it('is possible in a full Poll', async (t) => {
+    const { app, path, vote, results } = await startPoll(t)
+    const friend = new Browser(app)
+    await friend.vote(path, 'Kim', ['yes', 'no', 'yes'])
+    for (let number = 2; number <= 50; number++) await vote(`Friend ${number}`, 'yes', 'no', 'no')
+
+    assert.equal((await friend.vote(path, 'Kim', ['no', 'no', 'no'])).status, 303)
+    assert.equal((await results())[0]?.count, '49 of 50')
+  })
+
+  it('is refused without the secret of the Vote, even in a hand-made request and for the Organizer', async (t) => {
+    const { app, organizer, path, results } = await startPoll(t)
+    const friend = new Browser(app)
+    const page = await friend.openPoll(path)
+    const secret = (await page('Kim', ['yes', 'no', 'yes'])).headers.getSetCookie()[0]?.split(';')[0]
+    assert.ok(secret)
+    const before = await results()
+    // Everything the friend's own form sends, which anyone could copy.
+    const form = await textOf(friend.get(path))
+    const fields: [string, string][] = [['name', 'Kim']]
+    for (const [, name = '', value = ''] of form.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)"/g)) fields.push([name, value])
+    for (const [, name = ''] of form.matchAll(/<input type="radio" name="([^"]*)" value="no"/g)) fields.push([name, 'no'])
+
+    const attempts = {
+      'no secret': await new Browser(app).post(path, fields),
+      'a wrong secret': await new Browser(app).post(path, fields, { cookie: 'vote=AAAAAAAAAAAAAAAAAAAAAA' }),
+      'the Organizer': await organizer.post(path, fields),
+    }
+    for (const [attempt, response] of Object.entries(attempts)) {
+      assert.equal(response.status, 422, attempt)
+      assert.match(await response.text(), /Someone already voted as Kim\./, attempt)
+    }
+    assert.deepEqual(await results(), before)
+    // The same request does work with the secret.
+    assert.equal((await new Browser(app).post(path, fields, { cookie: secret })).status, 303)
+    assert.equal((await results())[0]?.no, '1 no: Kim')
+  })
+
+  it('becomes voting again when the Vote was deleted in the meantime', async (t) => {
+    const databasePath = join(temporaryDirectory(t), 'whenly.db')
+    const { app, path, results } = await startPoll(t, { databasePath })
+    const friend = new Browser(app)
+    await friend.vote(path, 'Kim', ['yes', 'no', 'yes'])
+    const openTab = await friend.openPoll(path)
+    const deleteVotes = () => {
+      const other = new DatabaseSync(databasePath)
+      other.exec('DELETE FROM vote')
+      other.close()
+    }
+
+    deleteVotes()
+    const page = await textOf(friend.get(path))
+    assert.match(page, /Save vote/)
+    assert.deepEqual(enteredOn(page), { name: '', answers: [undefined, undefined, undefined] })
+    assert.equal((await openTab('Kim', ['no', 'no', 'yes'])).status, 303)
+    assert.match(await textOf(friend.get(path)), /Your vote is saved, Kim\./)
+    assert.deepEqual((await results()).map(({ count }) => count), ['0 of 1', '0 of 1', '1 of 1'])
+
+    deleteVotes()
+    assert.equal((await friend.vote(path, 'Kim', ['yes', 'yes', 'yes'])).status, 303)
+    assert.equal((await results())[0]?.count, '1 of 1')
+  })
+
+  it('keeps the saved Vote and what was entered when the database cannot save it', async (t) => {
+    t.mock.method(console, 'error', () => {})
+    const databasePath = join(temporaryDirectory(t), 'whenly.db')
+    const { app, path, results } = await startPoll(t, { databasePath })
+    const friend = new Browser(app)
+    await friend.vote(path, 'Kim', ['yes', 'no', 'yes'])
+    const send = await friend.openPoll(path)
+
+    const other = new DatabaseSync(databasePath)
+    other.exec('BEGIN IMMEDIATE')
+    const response = await send('Kimberly', ['no', 'no', 'no'])
+    other.close()
+
+    assert.equal(response.status, 500)
+    const page = await response.text()
+    assert.match(page, /Your changes couldn’t be saved\. Try again\./)
+    assert.deepEqual(enteredOn(page), { name: 'Kimberly', answers: ['no', 'no', 'no'] })
+    assert.equal((await results())[0]?.yes, '1 yes: Kim')
   })
 })

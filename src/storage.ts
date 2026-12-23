@@ -41,6 +41,8 @@ const MIGRATIONS = [
     PRIMARY KEY (vote_id, option_id)
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX answer_by_option ON answer (option_id)`,
+  // Empty until the Participant changes the Vote.
+  `ALTER TABLE vote ADD COLUMN changed_at INTEGER`,
 ]
 
 /** Opens the database, creating or upgrading it first. */
@@ -83,8 +85,18 @@ export function openStorage(path: string) {
         const { lastInsertRowid } = database
           .prepare('INSERT INTO vote (poll_id, name, name_key, secret_hash, created_at) VALUES (?, ?, ?, ?, ?)')
           .run(pollId, name, nameKey(name), secretHash, createdAt)
-        const addAnswer = database.prepare('INSERT INTO answer (vote_id, option_id, answer) VALUES (?, ?, ?)')
-        for (const [optionId, answer] of answers) addAnswer.run(lastInsertRowid, optionId, answer)
+        addAnswers(database, lastInsertRowid, answers)
+      })
+    },
+
+    /** Replaces the name and Answers of an existing Vote. */
+    changeVote: (voteId: number, { name, answers }: VoteDraft, changedAt: number): void => {
+      inTransaction(database, () => {
+        database
+          .prepare('UPDATE vote SET name = ?, name_key = ?, changed_at = ? WHERE id = ?')
+          .run(name, nameKey(name), changedAt, voteId)
+        database.prepare('DELETE FROM answer WHERE vote_id = ?').run(voteId)
+        addAnswers(database, voteId, answers)
       })
     },
 
@@ -120,6 +132,11 @@ export function openStorage(path: string) {
   }
 }
 
+function addAnswers(database: DatabaseSync, voteId: number | bigint, answers: VoteDraft['answers']): void {
+  const addAnswer = database.prepare('INSERT INTO answer (vote_id, option_id, answer) VALUES (?, ?, ?)')
+  for (const [optionId, answer] of answers) addAnswer.run(voteId, optionId, answer)
+}
+
 /** In the order in which they were cast. */
 function findVotes(database: DatabaseSync, pollId: string): Vote[] {
   const votes = new Map(
@@ -128,7 +145,7 @@ function findVotes(database: DatabaseSync, pollId: string): Vote[] {
       .all(pollId)
       .map(({ id, name, secret_hash }) => [
         id,
-        { name: String(name), secretHash: String(secret_hash), answers: new Map<number, Answer>() },
+        { id: Number(id), name: String(name), secretHash: String(secret_hash), answers: new Map<number, Answer>() },
       ]),
   )
   const answers = database

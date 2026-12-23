@@ -7,7 +7,7 @@ import { findOwnVote, giveSecret, newSecret } from './participant.ts'
 import { findProblems, newPollId, readPollDraft } from './polls.ts'
 import { isForgedChange, privateResponses } from './protection.ts'
 import { openStorage } from './storage.ts'
-import { findVoteProblems, FULL_POLL, isFull, readVoteDraft } from './votes.ts'
+import { CHANGE_FIELD, findVoteProblems, FULL_POLL, isFull, readVoteDraft } from './votes.ts'
 
 /** Leaves ample room for the largest Poll form. */
 const LARGEST_BODY_BYTES = 100_000
@@ -89,7 +89,7 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
     const poll = storage.findPoll(c.req.param('id'))
     if (!poll) return c.html(missingPollPage(), 404)
     const ownVote = findOwnVote(c, poll)
-    if (ownVote) return c.html(resultsPage(poll, currentYear(), `Your vote is saved, ${ownVote.name}.`))
+    if (ownVote) return c.html(pollPage(poll, currentYear(), { ownVote }))
     return c.html(isFull(poll) ? resultsPage(poll, currentYear(), FULL_POLL) : pollPage(poll, currentYear()))
   })
 
@@ -99,22 +99,24 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
     const poll = storage.findPoll(c.req.param('id'))
     if (!poll) return c.html(missingPollPage(), 404)
     const ownVote = findOwnVote(c, poll)
-    if (ownVote) {
-      const refusal = `You already voted in this poll as ${ownVote.name}. What you just sent wasn’t saved.`
-      return c.html(resultsPage(poll, currentYear(), refusal), 409)
-    }
     const draft = readVoteDraft(fields, poll.options)
-    const problems = findVoteProblems(draft, poll)
-    if (problems) return c.html(pollPage(poll, currentYear(), draft, problems), 422)
+    if (ownVote && !(CHANGE_FIELD in fields)) {
+      // From a page opened before voting, so it may not be meant to replace the Vote.
+      const general = `You already voted in this poll as ${ownVote.name}, so this wasn’t saved. Save it to replace your earlier vote.`
+      return c.html(pollPage(poll, currentYear(), { ownVote, draft, problems: { general } }), 409)
+    }
+    const problems = findVoteProblems(draft, poll, ownVote)
+    if (problems) return c.html(pollPage(poll, currentYear(), { ownVote, draft, problems }), 422)
     const { secret, secretHash } = newSecret()
     try {
-      storage.addVote(poll.id, draft, secretHash, now())
+      if (ownVote) storage.changeVote(ownVote.id, draft, now())
+      else storage.addVote(poll.id, draft, secretHash, now())
     } catch (error) {
       console.error(error)
-      const failure = { general: 'Your vote couldn’t be saved. Try again.' }
-      return c.html(pollPage(poll, currentYear(), draft, failure), 500)
+      const failure = { general: `Your ${ownVote ? 'changes' : 'vote'} couldn’t be saved. Try again.` }
+      return c.html(pollPage(poll, currentYear(), { ownVote, draft, problems: failure }), 500)
     }
-    giveSecret(c, poll.id, secret)
+    if (!ownVote) giveSecret(c, poll.id, secret)
     return c.redirect(`/polls/${poll.id}`, 303)
   })
 
