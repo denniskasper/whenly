@@ -1,0 +1,152 @@
+<!doctype html>
+<!-- PROTOTYPE, throwaway. Question: what should the Whenly poll page look like?
+     Three variants of one page, switchable here or with ?variant=A|B|C. All names are invented. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Whenly prototype</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600&family=Familjen+Grotesk:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>
+*{box-sizing:border-box}
+.bar{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:center;margin:0 0 16px;font:500 14px var(--font-sans,system-ui)}
+.bar div{display:flex;gap:4px}
+.bar button{font:inherit;min-height:40px;padding:0 13px;border:1px solid var(--border,#ccc);border-radius:8px;background:transparent;color:var(--foreground,#222);cursor:pointer}
+.bar button[aria-pressed=true]{background:var(--foreground,#222);color:var(--background,#fff);border-color:transparent}
+.page{max-width:390px;margin:0 auto;border-radius:20px;overflow:hidden;line-height:1.45;-webkit-font-smoothing:antialiased}
+.page[hidden],.page [hidden]{display:none!important}
+.page h1,.page h2,.page p{margin:0;font-weight:inherit}
+.page button,.page input{font:inherit;color:inherit}
+.page button{cursor:pointer;border:0;background:none;-webkit-tap-highlight-color:transparent}
+.page :focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.page input{width:100%;height:50px;padding:0 14px;font-size:16px;background:var(--field);border:1px solid var(--line);border-radius:var(--r)}
+.page label{display:block;font-size:14px;margin-bottom:6px}
+.save{width:100%;height:52px;margin-top:12px;border-radius:var(--r);background:var(--ac)!important;color:#fff!important;font-weight:600!important;transition:transform .15s,opacity .25s}
+.save:active{transform:scale(.985)}
+.msg{font-size:14px;min-height:42px;padding-top:10px;color:var(--mut)}
+.who{font-size:14px;color:var(--mut)}
+.who b{font-weight:500;color:var(--ink)}
+.closed .yn,.closed .foot,.open .final{display:none!important}
+
+/* A: quiet list */
+.A{--ink:#17242b;--mut:#586971;--ac:#1c6570;--line:#d5dfe2;--field:#fff;--r:12px;background:#f6f9fa;color:var(--ink);font-family:'Hanken Grotesk',sans-serif;padding:32px 20px 20px}
+.A h1{font-size:28px;font-weight:500;line-height:1.15;letter-spacing:-.02em}
+.A .desc{color:var(--mut);margin-top:10px}
+.A .final{margin-top:24px;padding:18px;border-radius:12px;background:var(--ac);color:#fff}
+.A .final strong{display:block;font-size:24px;font-weight:500;letter-spacing:-.01em}
+.A .opts{margin-top:20px}
+.A .o{display:grid;grid-template-columns:58px 1fr auto;column-gap:12px;align-items:center;padding:18px 0;border-top:1px solid var(--line)}
+.A .num{font-size:42px;font-weight:300;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums;transition:color .35s}
+.A .lead .num{color:var(--ac);font-weight:500}
+.C.closed{padding-bottom:0}
+.A .day{font-size:19px;font-weight:500;line-height:1.25}.A .note{font-size:14px;color:var(--mut)}
+.A .res{grid-column:2/4;margin-top:9px}
+.A .tag{color:var(--ac);font-size:14px;font-weight:500}
+.A .yn{position:relative;display:grid;grid-template-columns:1fr 1fr;width:112px;height:44px;border-radius:22px;background:#e3ebed}
+.A .yn::before{content:"";position:absolute;inset:3px auto 3px 3px;width:53px;border-radius:19px;background:#fff;opacity:0;transition:transform .32s cubic-bezier(.3,.9,.3,1),background .3s,opacity .2s}
+.A .yn[data-v=yes]::before{opacity:1;background:var(--ac)}.A .yn[data-v=no]::before{opacity:1;transform:translateX(53px)}
+.A .yn button{position:relative;padding:0;font-size:15px;font-weight:500;transition:color .25s}
+.A .yn[data-v=yes] [data-a=yes]{color:#fff}
+.A .foot{border-top:1px solid var(--line);padding-top:20px}
+
+/* B: rising bands */
+.B{--ink:#1d2b1f;--mut:#4d5e4f;--ac:#28583a;--line:#cbd6cc;--field:#fff;--r:14px;background:#fff;color:var(--ink);font-family:'Familjen Grotesk',sans-serif;padding:32px 0 20px}
+.B .top,.B .foot{padding:0 20px}
+.B h1{font-size:34px;font-weight:500;line-height:1.05;letter-spacing:-.03em}
+.B .desc{color:var(--mut);margin-top:12px}
+.B .final{padding:24px 20px 0}.B .final strong{display:block;font-size:38px;line-height:1.05;font-weight:500;letter-spacing:-.03em;color:var(--ac)}
+.B .opts{margin:26px 0;display:grid;gap:3px}
+.B .o{position:relative;padding:18px 20px;background:#f0f4ee;overflow:hidden}
+.B .fill{position:absolute;inset:0;background:#d5e6cb;transform-origin:left;transform:scaleX(var(--p,0));transition:transform .7s cubic-bezier(.2,.8,.2,1),background .5s}
+.B .lead .fill{background:#b5d8a5}
+.B .o>*:not(.fill){position:relative}
+.B .head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.B .day{font-size:23px;font-weight:500;letter-spacing:-.02em;line-height:1.15}
+.B .cnt{font-size:23px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.B .note{margin-top:2px}.B .who{margin-top:6px;color:#3d4e40}
+.B .tag{font-size:14px;font-weight:600;color:var(--ac)}
+.B .yn{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.B .yn button{height:48px;border-radius:14px;background:#ffffffb8;font-weight:500;transition:background .25s,color .25s,transform .15s}
+.B .yn button:active{transform:scale(.97)}
+.B .yn button[aria-pressed=true]{background:var(--ac);color:#fff}
+.B .yn button[data-a=no][aria-pressed=true]{background:var(--ink)}
+
+/* C: calendar first */
+.C{--ink:#1c2145;--mut:#5a5f80;--ac:#3445b8;--line:#d3d7e8;--field:#fff;--r:10px;background:#eff1f8;color:var(--ink);font-family:'Instrument Sans',sans-serif;padding:32px 20px 20px}
+.C h1{font-family:'Newsreader',serif;font-size:34px;font-weight:400;line-height:1.08;letter-spacing:-.02em;text-align:center}
+.C .desc{color:var(--mut);margin-top:10px;text-align:center}
+.C .final{text-align:center;margin-top:22px}.C .final strong{display:block;font-family:'Newsreader',serif;font-weight:400;font-size:30px;color:var(--ac);line-height:1.15}
+.C .cal{display:grid;grid-template-columns:repeat(7,1fr);row-gap:8px;margin:26px -6px 0;text-align:center}
+.C .cal i{font-style:normal;font-size:13px;color:var(--mut)}
+.C .cal span,.C .cal button{height:48px;width:48px;max-width:100%;margin:auto;display:grid;place-items:center;border-radius:50%;padding:0;font-size:17px;font-variant-numeric:tabular-nums}
+.C .cal span{color:#747996}
+.C .cal button{position:relative;font-weight:600;background:conic-gradient(var(--ac) calc(var(--p,0)*1turn),#cdd3ec 0)}
+.C .cal button::before{content:"";position:absolute;inset:4px;border-radius:50%;background:#fff;transition:background .3s}
+.C .cal button em{position:relative;font-style:normal;transition:color .3s}
+.C .cal button[aria-pressed=true]::before{background:var(--ac)}.C .cal button[aria-pressed=true] em{color:#fff}
+.C .cal button.done::after{content:"✓";position:absolute;right:-3px;top:-3px;width:18px;height:18px;border-radius:50%;background:var(--ink);color:#fff;font-size:11px;line-height:18px}
+.C .key{font-size:14px;color:var(--mut);text-align:center;margin-top:12px}
+.C .opts{margin:22px -20px 0;padding:24px 20px 6px;background:#fff}
+.C .o{display:none;padding-bottom:22px}.C .o.on{display:block;animation:in .35s ease-out}
+@keyframes in{from{opacity:0;transform:translateX(10px)}}
+.C .day{font-family:'Newsreader',serif;font-size:25px;line-height:1.15}
+.C .note{margin-top:2px}.C .who{margin-top:8px}.C .tag{font-size:14px;color:var(--ac);font-weight:500}
+.C .yn{display:grid;grid-template-columns:1fr 1fr;margin-top:14px;border:1px solid var(--ac);border-radius:10px;overflow:hidden}
+.C .yn button{height:48px;font-weight:500;transition:background .25s,color .25s}.C .yn button+button{border-left:1px solid var(--ac)}
+.C .yn button[aria-pressed=true]{background:var(--ac);color:#fff}
+.C .yn button:focus-visible{outline-offset:-4px}
+.C .foot{background:#fff;margin:0 -20px -20px;padding:20px;border-top:1px solid var(--line)}
+@media(prefers-reduced-motion:reduce){.page *,.page *::before{transition:none!important;animation:none!important}}
+</style></head><body>
+<nav class="bar" aria-label="Prototype controls"><div id="vs"></div><div id="ss"></div></nav>
+<main id="root"></main>
+<script>
+const O=[
+ {id:0,k:'27',num:'27',day:'Sun 27 December',note:'brunch, 11:00',yes:['Alex','Kim'],no:['Sam','Robin']},
+ {id:1,k:'27',num:'27',day:'Sun 27 December',note:'from 18:00',yes:['Alex','Sam','Robin'],no:['Kim']},
+ {id:2,k:'28',num:'28',day:'Mon 28 December',note:'from 19:00',yes:['Kim','Robin'],no:['Alex','Sam']},
+ {id:3,k:'30',num:'30',day:'Wed 30 December',note:'',yes:['Alex','Sam','Kim'],no:['Robin']},
+ {id:4,k:'2',num:'2',day:'Sat 2 January 2027',note:'from 17:00',yes:['Sam'],no:['Alex','Kim','Robin']}];
+const NAMES={A:'Quiet list',B:'Rising bands',C:'Calendar first'},S={v:'A',closed:false,ans:{},name:'',saved:false,ever:false,day:'27',msg:''};
+try{const q=new URLSearchParams(location.search).get('variant');if(NAMES[q])S.v=q}catch{}
+const yn=o=>`<div class="yn" role="group" aria-label="${o.day} ${o.note}" data-o="${o.id}"><button data-a="yes">Yes</button><button data-a="no">No</button></div>`;
+const note=o=>o.note?`<p class="note">${o.note}</p>`:'';
+const res='<div class="res"><p class="tag" hidden>Most yeses so far</p><p class="who"></p></div>';
+const row={
+ A:o=>`<div class="num" aria-hidden="true">${o.num}</div><div><h2 class="day">${o.day.replace(' '+o.num+' ',', ').replace(/^(\w+), /,(m,d)=>({Sun:'Sunday',Mon:'Monday',Wed:'Wednesday',Sat:'Saturday'})[d]+'<br>')}</h2>${note(o)}</div>${yn(o)}${res}`,
+ B:o=>`<div class="fill"></div><div class="head"><h2 class="day">${o.day}</h2><span class="cnt"></span></div>${note(o)}${res}${yn(o)}`,
+ C:o=>`<h2 class="day">${o.day}</h2>${note(o)}${res}${yn(o)}`};
+const cal=()=>{const days=[21,22,23,24,25,26,27,28,29,30,31,1,2,3];return '<div class="cal">'+['Mo','Tu','We','Th','Fr','Sa','Su'].map(d=>`<i>${d}</i>`).join('')+days.map(d=>{const o=O.find(x=>x.k==d);return o?`<button data-day="${d}" aria-label="${o.day}"><em>${d}</em></button>`:`<span>${d}</span>`}).join('')+'</div><p class="key">Rings show how many said yes.</p>'};
+root.innerHTML=Object.keys(NAMES).map(v=>`<article class="page ${v}" data-v="${v}"><header class="top"><h1>Winter walk and dinner</h1><p class="desc">An easy loop around the lake, then food at mine. Bring warm shoes.</p></header>
+<div class="final">It’s happening on<strong>Wed 30 December</strong></div>${v=='C'?cal():''}
+<section class="opts">${O.map(o=>`<div class="o" data-o="${o.id}">${row[v](o)}</div>`).join('')}</section>
+<form class="foot" novalidate><label for="n${v}">Your name</label><input id="n${v}" maxlength="40" autocomplete="given-name"><button class="save">Save vote</button><p class="msg" role="status"></p></form></article>`).join('');
+vs.innerHTML=Object.entries(NAMES).map(([k,n])=>`<button data-variant="${k}">${k}: ${n}</button>`).join('');
+ss.innerHTML='<button data-closed="">Open</button><button data-closed="1">Closed</button>';
+const all=(s,e=document)=>[...e.querySelectorAll(s)];
+function sync(){
+ const me=S.name.trim()||'You',st=O.map(o=>{const a=S.ans[o.id],y=[...o.yes],n=[...o.no];if(a=='yes')y.push(me);if(a=='no')n.push(me);return{y,n}}),max=Math.max(...st.map(s=>s.y.length));
+ all('[data-variant]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.variant==S.v));
+ all('[data-closed]').forEach(b=>b.setAttribute('aria-pressed',!!b.dataset.closed==S.closed));
+ all('.page').forEach(p=>{p.hidden=p.dataset.v!=S.v;p.classList.toggle('closed',S.closed);p.classList.toggle('open',!S.closed);
+  all('.o',p).forEach(e=>{const i=+e.dataset.o,s=st[i],t=s.y.length+s.n.length,lead=s.y.length==max;
+   e.classList.toggle('lead',lead);e.classList.toggle('on',O[i].k==S.day);e.style.setProperty('--p',s.y.length/t);
+   e.querySelector('.tag').hidden=!lead||S.closed;
+   const w=e.querySelector('.who');w.innerHTML='<b></b><br><span></span>';w.children[0].textContent=`${s.y.length} yes: ${s.y.join(', ')}`;w.children[2].textContent=`${s.n.length} no: ${s.n.join(', ')}`;
+   const c=e.querySelector('.cnt');if(c)c.textContent=`${s.y.length} of ${t}`;
+   const g=e.querySelector('.yn');g.dataset.v=S.ans[i]||'';all('button',g).forEach(b=>b.setAttribute('aria-pressed',S.ans[i]==b.dataset.a))});
+  all('[data-day]',p).forEach(b=>{const os=O.filter(o=>o.k==b.dataset.day),best=Math.max(...os.map(o=>st[o.id].y.length/(st[o.id].y.length+st[o.id].n.length)));b.style.setProperty('--p',best);b.setAttribute('aria-pressed',b.dataset.day==S.day);b.classList.toggle('done',!S.closed&&os.every(o=>S.ans[o.id]))});
+  const f=p.querySelector('input');if(f.value!=S.name)f.value=S.name;
+  p.querySelector('.save').textContent=S.saved?'Vote saved':S.ever?'Save changes':'Save vote';p.querySelector('.msg').textContent=S.msg});
+}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.variant)S.v=d.variant;else if('closed' in d){S.closed=!!d.closed;S.day=S.closed?'30':S.day}
+ else if(d.day)S.day=d.day;
+ else if(d.a){const i=+b.parentNode.dataset.o;S.ans[i]=d.a;S.saved=false;S.msg='';
+  if(S.v=='C'&&O.filter(o=>o.k==S.day).every(o=>S.ans[o.id])){const n=O.find(o=>!S.ans[o.id]);if(n)setTimeout(()=>{S.day=n.k;sync()},550)}}
+ else return;sync()});
+document.addEventListener('input',e=>{S.name=e.target.value;S.saved=false;S.msg='';sync()});
+document.addEventListener('submit',e=>{e.preventDefault();const left=O.filter(o=>!S.ans[o.id]);
+ if(left.length){S.msg=`Answer every option to save. ${left.length} left.`;S.day=left[0].k}
+ else if(!S.name.trim()){S.msg='Enter your name to save.';e.target.querySelector('input').focus()}
+ else{S.saved=S.ever=true;S.msg='You can change your vote from this browser until the poll closes.'}sync()});
+document.addEventListener('keydown',e=>{if(e.target.tagName=='INPUT')return;const k=Object.keys(NAMES),i=k.indexOf(S.v);if(e.key=='ArrowRight')S.v=k[(i+1)%3];else if(e.key=='ArrowLeft')S.v=k[(i+2)%3];else return;sync()});
+sync();
+</script></body></html>
