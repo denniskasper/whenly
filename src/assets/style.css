@@ -1,0 +1,161 @@
+/* Familjen Grotesk, under the SIL Open Font License: see familjen-grotesk-license.txt. */
+@font-face {
+  font-family: 'Familjen Grotesk';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('familjen-grotesk-vietnamese.woff2') format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: 'Familjen Grotesk';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('familjen-grotesk-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Familjen Grotesk';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('familjen-grotesk-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --ink: #1d2b1f;
+  --muted: #4d5e4f;
+  --action: #28583a;
+  --danger: #9c2f24;
+  --line: #cbd6cc;
+  --band: #f0f4ee;
+  --radius: 0.875rem;
+  --gutter: 1.25rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #fff;
+  color: var(--ink);
+  font: 400 1rem/1.45 'Familjen Grotesk', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Bands touch the edges of this column, so everything else brings its own gutter. */
+.page {
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: 2rem 0 1.5rem;
+}
+.page > :not(.bands) {
+  margin-inline: var(--gutter);
+}
+
+h1 {
+  margin-block: 0;
+  font-size: 2.125rem;
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.lede {
+  margin-block: 0.75rem 1rem;
+  color: var(--muted);
+}
+
+a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--action);
+  font-weight: 500;
+  text-underline-offset: 3px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+
+label {
+  display: block;
+  margin: 1.125rem 0 0.375rem;
+  font-size: 0.875rem;
+}
+
+input {
+  display: block;
+  width: 100%;
+  min-height: 3.125rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.problem {
+  margin: 0.5rem 0 0;
+  color: var(--danger);
+}
+
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.primary {
+  width: 100%;
+  min-height: 3.25rem;
+  margin-top: 0.875rem;
+  border-radius: var(--radius);
+  background: var(--action);
+  color: #fff;
+  font-weight: 600;
+  transition: transform 0.15s;
+}
+.primary:active {
+  transform: scale(0.985);
+}
+.quiet {
+  min-height: 2.75rem;
+  padding: 0;
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.bands {
+  display: grid;
+  gap: 3px;
+  margin-block: 1.5rem;
+}
+.band {
+  margin: 0;
+  padding: 1.125rem var(--gutter);
+  background: var(--band);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

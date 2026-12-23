@@ -1,0 +1,85 @@
+import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import { findAsset } from './assets.ts'
+import { createOrganizer } from './organizer.ts'
+import { messagePage, pollsPage, signInPage } from './pages.ts'
+import { isForgedChange, privateResponses } from './protection.ts'
+import { openStorage } from './storage.ts'
+
+/** Leaves ample room for the largest Poll form. */
+const LARGEST_BODY_BYTES = 100_000
+
+export type AppConfig = {
+  /** The Organizer's password. */
+  password: string
+  databasePath: string
+  /** The current time in milliseconds since the epoch. */
+  now?: () => number
+}
+
+export function createApp({ password, databasePath, now = Date.now }: AppConfig) {
+  const organizer = createOrganizer(password, now)
+  const storage = openStorage(databasePath)
+  const app = new Hono()
+
+  app.use(privateResponses)
+  app.use(async (c, next) => {
+    if (isForgedChange(c)) return c.html(messagePage('This request came from another site', 'Open Whenly and try again there.'), 403)
+    await next()
+  })
+  app.use(
+    bodyLimit({
+      maxSize: LARGEST_BODY_BYTES,
+      onError: (c) => c.html(messagePage('That was too much text', 'Go back, shorten it and try again.'), 413),
+    }),
+  )
+
+  app.get('/', async (c) => c.html((await organizer.isSignedIn(c)) ? pollsPage() : signInPage()))
+
+  // A failed sign-in leaves this address in the address bar.
+  app.get('/sign-in', (c) => c.redirect('/', 303))
+
+  app.post('/sign-in', async (c) => {
+    const { password: attempt } = await c.req.parseBody()
+    const result = await organizer.signIn(c, typeof attempt === 'string' ? attempt : '')
+    switch (result.outcome) {
+      case 'signed in':
+        return c.redirect('/', 303)
+      case 'wrong password':
+        return c.html(signInPage('That password is wrong. Try again.'), 401)
+      case 'too soon': {
+        const { waitSeconds } = result
+        c.header('Retry-After', String(waitSeconds))
+        const seconds = waitSeconds === 1 ? '1 second' : `${waitSeconds} seconds`
+        return c.html(signInPage(`Wait ${seconds}, then try again.`), 429)
+      }
+    }
+  })
+
+  app.post('/sign-out', (c) => {
+    organizer.signOut(c)
+    return c.redirect('/', 303)
+  })
+
+  app.get('/health', (c) => (storage.isReachable() ? c.text('ok') : c.text('database unreachable', 503)))
+
+  app.get('/assets/*', (c, next) => {
+    const asset = findAsset(c.req.path)
+    if (!asset) return next()
+    return c.body(asset.content, 200, {
+      'Content-Type': asset.contentType,
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    })
+  })
+
+  app.notFound((c) => c.html(messagePage('This page doesn’t exist', 'Check the link and try again.'), 404))
+  app.onError((error, c) => {
+    console.error(error)
+    return c.html(messagePage('Something went wrong', 'Go back and try again.'), 500)
+  })
+
+  return {
+    fetch: async (request: Request): Promise<Response> => app.fetch(request),
+    close: () => storage.close(),
+  }
+}
