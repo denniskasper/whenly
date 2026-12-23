@@ -1,0 +1,15 @@
+# What Dokploy runs. Dokploy adds the domain and HTTPS, so no port is published here.
+services:
+  app:
+    build:
+      context: ..
+    restart: unless-stopped
+    environment:
+      WHENLY_PASSWORD: ${WHENLY_PASSWORD:?set it in the Dokploy environment}
+    volumes:
+      - data:/data
+    expose:
+      - '3000'
+
+volumes:
+  data:

@@ -34,6 +34,27 @@ Put a reverse proxy with HTTPS in front of it and pass on the original `Host` he
 
 `GET /health` answers `200` when Whenly is running and can reach its database, and `503` when it can't.
 
+## Deploy every merge
+
+After the checks pass on `main`, the workflow asks [Dokploy](https://dokploy.com) to build and restart Whenly, and waits for the result. Pull requests never deploy. It reaches Dokploy over [Tailscale](https://tailscale.com), so Dokploy needs no public address. Set it up once:
+
+1. In Dokploy, create a **Compose** service from this repository's `main` branch, with `./deploy/compose.yml` as the compose path.
+2. Turn off **Auto Deploy**. Otherwise Dokploy can deploy before the checks have passed.
+3. Set `WHENLY_PASSWORD` in the service's environment.
+4. Add your domain with HTTPS, for the service `app` and port `3000`.
+5. In Tailscale, let `tag:ci` reach Dokploy's port, and create an OAuth client that may create auth keys with that tag.
+6. Add these as Actions secrets in the GitHub repository:
+
+| Secret               | Meaning                                                    |
+| -------------------- | ---------------------------------------------------------- |
+| `DOKPLOY_URL`        | Dokploy's address in the tailnet, with its scheme and port |
+| `DOKPLOY_API_KEY`    | An API key generated in your Dokploy profile               |
+| `DOKPLOY_COMPOSE_ID` | The ID of the Compose service in Dokploy                   |
+| `TS_OAUTH_CLIENT_ID` | The ID of the Tailscale OAuth client                       |
+| `TS_OAUTH_SECRET`    | The secret of the Tailscale OAuth client                   |
+
+Whenly's data is in the service's `data` volume and survives deployments. Compose stops the old container before it starts the new one, so expect a few seconds of downtime.
+
 ## Run it locally
 
 You need Node.js 24 and [pnpm](https://pnpm.io).
