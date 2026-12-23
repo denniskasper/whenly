@@ -22,14 +22,19 @@
 }
 
 :root {
-  --ink: #1d2b1f;
-  --muted: #4d5e4f;
-  --action: #28583a;
-  --danger: #9c2f24;
-  --line: #cbd6cc;
-  --band: #f0f4ee;
-  --fill: #d5e6cb;
-  --leading-fill: #b5d8a5;
+  color-scheme: dark;
+  --ground: #132019;
+  --band: #1d2e23;
+  --raised: #293e30;
+  --line: #3d5344;
+  --fill: #22412b;
+  --leading-fill: #2b5b35;
+  --ink: #e6efe2;
+  --soft: #c6d4c2;
+  --muted: #a6b8a5;
+  --disabled: #708372;
+  --action: #a5d98f;
+  --danger: #fbbcb0;
   --radius: 0.875rem;
   --gutter: 1.25rem;
 }
@@ -42,7 +47,7 @@
 
 body {
   margin: 0;
-  background: #fff;
+  background: var(--ground);
   color: var(--ink);
   font: 400 1rem/1.45 'Familjen Grotesk', sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -115,7 +120,7 @@ textarea {
   padding: 0.75rem 0.875rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: #fff;
+  background: var(--ground);
   color: inherit;
   font: inherit;
 }
@@ -150,7 +155,7 @@ button {
   margin-top: 0.875rem;
   border-radius: var(--radius);
   background: var(--action);
-  color: #fff;
+  color: var(--ground);
   font-weight: 600;
   text-decoration: none;
   transition: transform 0.15s;
@@ -165,7 +170,7 @@ button {
   width: 100%;
   min-height: 3rem;
   border-radius: var(--radius);
-  background: #e6ede3;
+  background: var(--raised);
   color: inherit;
   font-weight: 500;
   text-decoration: none;
@@ -288,7 +293,7 @@ a.band:focus-visible {
 }
 .option .names {
   margin: 0;
-  color: #3d4e40;
+  color: var(--soft);
   font-size: 0.875rem;
 }
 fieldset {
@@ -327,7 +332,7 @@ fieldset span {
   place-items: center;
   min-height: 3rem;
   border-radius: var(--radius);
-  background: #ffffffb8;
+  background: #13201999;
   font-weight: 500;
   transition:
     background 0.25s,
@@ -339,7 +344,7 @@ fieldset input:active + span {
 }
 fieldset input:checked + span {
   background: var(--ink);
-  color: #fff;
+  color: var(--ground);
 }
 fieldset input[value='yes']:checked + span {
   background: var(--action);
@@ -424,7 +429,7 @@ h1 + .problem,
   height: 2.75rem;
   padding: 0;
   border-radius: var(--radius);
-  background: #e6ede3;
+  background: var(--raised);
   font-size: 1.25rem;
 }
 .month button:disabled {
@@ -459,11 +464,11 @@ h1 + .problem,
 }
 .days button[aria-pressed='true'] {
   background: var(--action);
-  color: #fff;
+  color: var(--ground);
   font-weight: 600;
 }
 .days button:disabled {
-  color: #768177;
+  color: var(--disabled);
   cursor: default;
 }
 .count {
