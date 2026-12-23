@@ -296,6 +296,10 @@ a.band:focus-visible {
   color: var(--soft);
   font-size: 0.875rem;
 }
+.option [data-names='yes'] {
+  color: var(--ink);
+  font-weight: 500;
+}
 fieldset {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -403,6 +407,9 @@ h1 + .problem,
 }
 .votes li {
   border-bottom: 1px solid var(--line);
+}
+.votes span {
+  padding-block: 0.625rem;
 }
 .votes a {
   flex: none;
