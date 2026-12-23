@@ -1,0 +1,88 @@
+<!doctype html>
+<!-- PROTOTYPE, throwaway. Question: do the organizer's pages work in the chosen "Rising bands" style? All names are invented. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Whenly organizer prototype</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600&display=swap">
+<style>
+*{box-sizing:border-box}
+.bar{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin:0 0 16px;font:500 14px var(--font-sans,system-ui)}
+.bar button{font:inherit;min-height:40px;padding:0 13px;border:1px solid var(--border,#ccc);border-radius:8px;background:transparent;color:var(--foreground,#222);cursor:pointer}
+.bar button[aria-pressed=true]{background:var(--foreground,#222);color:var(--background,#fff);border-color:transparent}
+.page{--ink:#1d2b1f;--mut:#4d5e4f;--ac:#28583a;--line:#cbd6cc;max-width:390px;margin:0 auto;border-radius:20px;overflow:hidden;background:#fff;color:var(--ink);font:400 16px/1.45 'Familjen Grotesk',sans-serif;padding:32px 0 24px;-webkit-font-smoothing:antialiased}
+.page [hidden]{display:none!important}
+.page h1,.page h2,.page p{margin:0;font-weight:500}.page p{font-weight:400}
+.page h1{font-size:34px;line-height:1.05;letter-spacing:-.03em}
+.page h2{font-size:23px;line-height:1.15;letter-spacing:-.02em}
+.in{padding:0 20px}.mut{color:var(--mut)}.sm{font-size:14px}
+.page button,.page input,.page textarea{font:inherit;color:inherit}
+.page button{cursor:pointer;border:0;background:none;padding:0;-webkit-tap-highlight-color:transparent}
+.page :focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.page label{display:block;font-size:14px;margin:18px 0 6px}
+.page input,.page textarea{display:block;width:100%;min-height:50px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:14px;resize:vertical}
+.page .main{display:block;width:100%;height:52px;margin-top:14px;border-radius:14px;background:var(--ac);color:#fff;font-weight:600;transition:transform .15s}
+.page .main:active{transform:scale(.985)}
+.page .sec{height:48px;border-radius:14px;background:#e6ede3;font-weight:500;width:100%}
+.page .txt{min-height:44px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
+.page .danger{color:#9c2f24}
+.bands{display:grid;gap:3px;margin:24px 0}
+.band{position:relative;display:block;width:100%;text-align:left;padding:18px 20px!important;background:#f0f4ee!important;overflow:hidden}
+.band>*:not(.fill){position:relative}
+.fill{position:absolute;inset:0;background:#d5e6cb;transform-origin:left;transform:scaleX(var(--p));}
+.lead .fill{background:#b5d8a5}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);row-gap:4px;text-align:center;margin:0 -4px}
+.cal i{font-style:normal;font-size:13px;color:var(--mut);padding-bottom:4px}
+.cal button{height:46px;width:46px;max-width:100%;margin:auto;border-radius:14px;font-size:17px;font-variant-numeric:tabular-nums;transition:background .2s,color .2s}
+.cal button[aria-pressed=true]{background:var(--ac);color:#fff;font-weight:600}
+.cal button:disabled{color:#768177;cursor:default}
+.nav{display:flex;align-items:center;justify-content:space-between;margin:22px 0 8px}
+.nav button{width:44px;height:44px;border-radius:14px;background:#e6ede3;font-size:20px}.nav button:disabled{opacity:.35}
+.new{animation:grow .3s ease-out}@keyframes grow{from{opacity:0;transform:translateY(-6px)}}
+.band input{margin-top:10px}
+.only{border-top:1px solid var(--line);margin-top:24px;padding-top:22px}
+.names{margin:10px 0 0;padding:0;list-style:none}.names li{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
+@media(prefers-reduced-motion:reduce){.page *{transition:none!important;animation:none!important}}
+</style></head><body><nav class="bar" id="bar" aria-label="Prototype controls"></nav><main class="page" id="pg"></main>
+<script>
+const T={signin:'Sign in',polls:'Your polls',create:'New poll',manage:'Manage a poll'};
+const S={t:'create',y:2026,m:11,opts:[{d:'2026-12-27',n:'brunch, 11:00'},{d:'2026-12-27',n:'from 18:00'},{d:'2026-12-30',n:''}],title:'Winter walk and dinner',desc:'',msg:'',done:false,pick:false,final:null,fresh:-1,del:null,
+ votes:['Alex','Sam','Kim','Robin'],cp:false};
+const today='2026-12-23',W=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],M=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt()+';');
+const iso=(y,m,d)=>`${y}-${String(m+1).padStart(2,0)}-${String(d).padStart(2,0)}`;
+const fmt=s=>{const d=new Date(s+'T12:00');return `${W[d.getDay()]} ${d.getDate()} ${M[d.getMonth()]}${d.getFullYear()!=2026?' '+d.getFullYear():''}`};
+const link=()=>`<button class="main" data-x="copy">${S.cp?'Link copied':'Copy link'}</button>`;
+const V={
+signin:()=>`<div class="in"><h1>Whenly</h1><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password"><button class="main" data-x="login">Sign in</button></div>`,
+polls:()=>`<div class="in"><h1>Your polls</h1><button class="main" data-x="new" style="margin-top:22px">New poll</button></div><div class="bands">
+<button class="band" data-x="manage"><div class="row"><h2>Winter walk and dinner</h2></div><p>4 votes, 5 options</p></button>
+<button class="band"><h2>Board game night</h2><p>No votes yet, 3 options</p></button>
+<button class="band"><h2>Birthday picnic</h2><p class="mut">Closed: Sat 22 August</p></button></div><div class="in"><button class="txt mut">Sign out</button></div>`,
+create:()=>{if(S.done)return `<div class="in"><h1>Your poll is ready</h1><p class="mut" style="margin-top:12px">Paste the link into your group chat. Anyone who has it can vote.</p>${link()}<button class="sec" style="margin-top:8px" data-x="manage">Open the poll</button></div>`;
+ const from=S.y==2026&&S.m==11?21:1,f=(new Date(S.y,S.m,from).getDay()+6)%7,n=new Date(S.y,S.m+1,0).getDate();
+ return `<div class="in"><h1>New poll</h1><label for="ti">Title</label><input id="ti" maxlength="100" value="${esc(S.title)}"><label for="de">Description (optional)</label><textarea id="de" rows="2" maxlength="1000">${esc(S.desc)}</textarea>
+ <div class="nav"><button data-x="prev" aria-label="Previous month" ${S.y==2026&&S.m==11?'disabled':''}>‹</button><h2>${M[S.m]} ${S.y}</h2><button data-x="next" aria-label="Next month">›</button></div>
+ <div class="cal">${['Mo','Tu','We','Th','Fr','Sa','Su'].map(d=>`<i>${d}</i>`).join('')}${'<b></b>'.repeat(f)}${Array.from({length:n-from+1},(_,j)=>{const i=j+from-1,d=iso(S.y,S.m,i+1);return `<button data-d="${d}" aria-label="${fmt(d)}" aria-pressed="${S.opts.some(o=>o.d==d)}" ${d<today?'disabled':''}>${i+1}</button>`}).join('')}</div></div>
+ <div class="bands">${S.opts.map((o,i)=>`<div class="band ${i==S.fresh?'new':''}"><div class="row"><h2>${fmt(o.d)}</h2><button class="txt sm" data-rm="${i}" aria-label="Remove ${fmt(o.d)} ${esc(o.n)}">Remove</button></div><input data-n="${i}" maxlength="60" aria-label="Note for ${fmt(o.d)}" placeholder="Add a note, like “from 19:00”" value="${esc(o.n)}"><button class="txt sm" data-dup="${i}">Add this day again</button></div>`).join('')||'<p class="in mut">Tap the days you want to propose.</p>'}</div>
+ <div class="in"><button class="main" data-x="make" style="margin-top:0">Create poll</button><p class="sm mut" role="status" style="padding-top:10px;min-height:32px">${S.msg}</p></div>`},
+manage:()=>{const o=[['Sun 27 December','brunch, 11:00',2],['Sun 27 December','from 18:00',3],['Mon 28 December','from 19:00',2],['Wed 30 December','',3],['Sat 2 January 2027','from 17:00',1]];
+ return `<div class="in"><h1>Winter walk and dinner</h1>${S.final!=null?`<p style="margin-top:22px">It’s happening on</p><h1 style="color:var(--ac);font-size:38px">${o[S.final][0]}</h1><p>${o[S.final][1]}</p>`:S.pick?'<p style="margin-top:12px">Pick the final date. This closes the poll, and you can reopen it later.</p>':'<p class="mut" style="margin-top:12px">You vote here like everyone else. The yes and no buttons are left out of this mockup.</p>'}</div>
+ <div class="bands">${o.map((x,i)=>`<div class="band ${x[2]==3?'lead':''}" style="--p:${x[2]/4}"><div class="fill"></div><div class="row"><h2>${x[0]}</h2><h2>${x[2]} of 4</h2></div><p>${x[1]}</p>${S.pick?`<button class="main" data-fin="${i}">Choose this date</button>`:''}</div>`).join('')}</div>
+ ${S.pick?'<div class="in"><button class="sec" data-x="cancel">Keep voting open</button></div>':`<div class="in only"><h2>Manage poll</h2><p class="sm mut">Only you see this part.</p>${link()}<button class="sec" style="margin-top:8px" data-x="${S.final!=null?'reopen':'pick'}">${S.final!=null?'Reopen poll':'Close poll'}</button><button class="sec" style="margin-top:8px" data-x="edit">Edit poll</button>
+ <h2 style="margin-top:28px">Votes</h2><ul class="names">${S.votes.map((v,i)=>`<li><span>${v}</span>${S.del===i?`<span><button class="txt sm danger" data-yes="${i}">Delete ${v}’s vote</button>&emsp;<button class="txt sm" data-x="nodel">Keep</button></span>`:`<button class="txt sm" data-del="${i}" aria-label="Delete ${v}’s vote">Delete</button>`}</li>`).join('')}</ul>
+ <button class="txt danger" style="margin-top:20px">Delete poll</button></div>`}`}};
+const draw=()=>{bar.innerHTML=Object.entries(T).map(([k,v])=>`<button data-t="${k}" aria-pressed="${S.t==k}">${v}</button>`).join('');pg.innerHTML=V[S.t]();S.fresh=-1};
+const add=(d,n='')=>{const o={d,n};S.opts.push(o);S.opts.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);S.fresh=S.opts.indexOf(o)};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,x=d.x;S.msg='';if(x!='copy')S.cp=false;
+ if(d.t){S.t=d.t;S.done=false;S.pick=false}
+ else if(d.d){S.opts.some(o=>o.d==d.d)?S.opts=S.opts.filter(o=>o.d!=d.d):add(d.d)}
+ else if(d.rm)S.opts.splice(+d.rm,1);else if(d.dup)add(S.opts[+d.dup].d);
+ else if(d.fin){S.final=+d.fin;S.pick=false}else if(d.del)S.del=+d.del;else if(d.yes){S.votes.splice(+d.yes,1);S.del=null}
+ else if(x=='nodel')S.del=null;else if(x=='login')S.t='polls';else if(x=='new'||x=='edit'){S.t='create';S.done=false}else if(x=='manage')S.t='manage';
+ else if(x=='prev'||x=='next'){const n=new Date(S.y,S.m+(x=='next'?1:-1),1);S.y=n.getFullYear();S.m=n.getMonth()}
+ else if(x=='make'){if(!S.title.trim())S.msg='Enter a title to create the poll.';else if(S.opts.length<2)S.msg='Add at least 2 options to create the poll.';else S.done=true}
+ else if(x=='copy')S.cp=true;else if(x=='pick')S.pick=true;else if(x=='cancel')S.pick=false;else if(x=='reopen')S.final=null;else return;
+ const sel=d.d?`[data-d="${d.d}"]`:x?`[data-x="${x}"]`:d.t?`[data-t="${d.t}"]`:'';draw();if(sel)document.querySelector(sel)?.focus({preventScroll:true})});
+document.addEventListener('input',e=>{const t=e.target;if(t.id=='ti')S.title=t.value;else if(t.id=='de')S.desc=t.value;else if(t.dataset.n)S.opts[+t.dataset.n].n=t.value});
+draw();
+</script></body></html>
