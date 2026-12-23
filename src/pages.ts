@@ -14,7 +14,8 @@ function page(body: Html, ...scripts: string[]): Html {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#132019">
 <meta property="og:title" content="Whenly">
 <title>Whenly</title>
 <link rel="icon" href="${assetPath('icon.svg')}">
