@@ -1,5 +1,5 @@
 import { html } from 'hono/html'
-import { assetPath } from './assets.ts'
+import { assetPath, installPath } from './assets.ts'
 import { formatDay, isDay } from './assets/dates.js'
 import { describeResults, describeUnanswered } from './assets/results.js'
 import { isAnswered, namesBehind, SHOWN_FIELD, shownOptions, type Option, type OptionDraft, type Poll, type PollDraft, type PollOption, type PollProblems, type PollSummary } from './polls.ts'
@@ -7,8 +7,19 @@ import { answerField, answersByOption, CHANGE_FIELD, type Answer, type Vote, typ
 
 type Html = ReturnType<typeof html>
 
+type PageParts = {
+  /** Friends are never asked to install Whenly, so their pages don't mention that it can be. */
+  isInstallable: boolean
+  scripts?: string[]
+}
+
+/** A page that only the Organizer needs, so it can also be installed from there. */
+function organizerPage(body: Html, ...scripts: string[]): Html {
+  return page(body, { isInstallable: true, scripts })
+}
+
 /** The title is always just "Whenly", because chat previews read it. */
-function page(body: Html, ...scripts: string[]): Html {
+function page(body: Html, { isInstallable, scripts = [] }: PageParts): Html {
   return html`<!doctype html>
 <html lang="en">
 <head>
@@ -19,6 +30,7 @@ function page(body: Html, ...scripts: string[]): Html {
 <meta property="og:title" content="Whenly">
 <title>Whenly</title>
 <link rel="icon" href="${assetPath('icon.svg')}">
+${isInstallable ? installation() : ''}
 <link rel="preload" href="${assetPath('familjen-grotesk-latin.woff2')}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${assetPath('style.css')}">
 ${scripts.map((script) => html`<script type="module" src="${assetPath(script)}"></script>`)}
@@ -31,8 +43,42 @@ ${body}
 </html>`
 }
 
+/**
+ * The iPhones with a home screen app, as width, height and pixels per point. They launch with a
+ * white screen unless a picture has exactly the size of theirs. Those pictures are
+ * src/install/startup-*.png, filled with the background colour of the pages.
+ */
+const IPHONE_SCREENS = [
+  [320, 568, 2],
+  [375, 667, 2],
+  [375, 812, 3],
+  [390, 844, 3],
+  [393, 852, 3],
+  [402, 874, 3],
+  [414, 736, 3],
+  [414, 896, 2],
+  [414, 896, 3],
+  [420, 912, 3],
+  [428, 926, 3],
+  [430, 932, 3],
+  [440, 956, 3],
+  // The foldable one, closed and open.
+  [466, 678, 3],
+  [669, 951, 3],
+] as const
+
+/** What phones need to install Whenly. Everything after the manifest is only for iPhones. */
+function installation(): Html {
+  return html`<link rel="manifest" href="${installPath('manifest.webmanifest')}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="${installPath('apple-touch-icon.png')}">
+${IPHONE_SCREENS.map(([width, height, ratio]) => html`<link rel="apple-touch-startup-image" media="(device-width: ${width}px) and (device-height: ${height}px) and (-webkit-device-pixel-ratio: ${ratio}) and (orientation: portrait)" href="${installPath(`startup-${width * ratio}x${height * ratio}.png`)}">
+`)}`
+}
+
 export function signInPage(problem?: string): Html {
-  return page(html`<h1>Whenly</h1>
+  return organizerPage(html`<h1>Whenly</h1>
 <form method="post" action="/sign-in">
 <label for="password">Password</label>
 <input id="password" name="password" type="password" autocomplete="current-password" required${invalid('problem', problem)}>
@@ -42,7 +88,7 @@ ${problemText('problem', problem)}
 }
 
 export function pollsPage(polls: PollSummary[], currentYear: number): Html {
-  return page(html`<h1>Your polls</h1>
+  return organizerPage(html`<h1>Your polls</h1>
 <p><a class="primary" href="/polls/new">New poll</a></p>
 <div class="bands">
 ${polls.length > 0 ? polls.map((poll) => pollBand(poll, currentYear)) : html`<p class="band">No polls yet. The polls you create appear here.</p>`}
@@ -70,13 +116,14 @@ const EMPTY_DRAFT: PollDraft = { title: '', description: '', options: [] }
 const NO_PROBLEMS: PollProblems = { byOption: new Map() }
 
 export function newPollPage(currentYear: number, draft = EMPTY_DRAFT, problems = NO_PROBLEMS): Html {
-  return page(
+  return organizerPage(
     html`<h1>New poll</h1>
 <form method="post" action="/polls/new" novalidate>
 ${textFields(draft, problems)}
 ${optionsEditor(draft, currentYear, problems)}
 <button class="primary">Create poll</button>
 </form>
+<p><a class="secondary" href="/">Go back without creating</a></p>
 ${blankOption(currentYear)}`,
     'poll-form.js',
   )
@@ -95,7 +142,7 @@ export function confirmation(poll: Poll, { id }: PollOption): string {
 /** The Poll in a form. A Closed Poll keeps its Options, so its form only has the title and description. */
 export function editPollPage(poll: Poll, currentYear: number, draft: PollDraft = poll, problems = NO_PROBLEMS): Html {
   const isClosed = Boolean(poll.finalOption)
-  return page(
+  return organizerPage(
     html`<h1>Edit poll</h1>
 ${generalProblem(problems.general)}
 <form method="post" action="/polls/${poll.id}/edit" novalidate>
@@ -112,7 +159,7 @@ ${isClosed ? '' : blankOption(currentYear)}`,
 /** Asks before an edit deletes Answers. It carries the whole edit along, so nothing entered is lost. */
 export function confirmRemovalPage(poll: Poll, currentYear: number, { title, description, options }: PollDraft, removals: PollOption[]): Html {
   const isOne = removals.length === 1
-  return page(html`<h1>Remove ${isOne ? 'this option' : 'these options'}?</h1>
+  return organizerPage(html`<h1>Remove ${isOne ? 'this option' : 'these options'}?</h1>
 <p class="lede">${isOne ? 'Its' : 'Their'} answers will be deleted for good.</p>
 <div class="bands">
 ${removals.map((option) => {
@@ -225,7 +272,7 @@ function generalProblem(problem: string | undefined) {
 }
 
 export function pollReadyPage(poll: Poll): Html {
-  return page(
+  return organizerPage(
     html`<h1>Your poll is ready</h1>
 <p class="lede">Paste the link into your group chat. Anyone who has it can open the poll.</p>
 <div>${copyLink(poll)}</div>
@@ -260,7 +307,8 @@ export function pollPage(poll: Poll, currentYear: number, { isOrganizer, ownVote
   // Someone who hasn't voted yet only hears about missing Answers after trying to save.
   const unanswered = problems?.isIncomplete || ownVote ? describeUnanswered(poll.options.map(({ id }) => draft.answers.has(id))) : []
   return page(
-    html`${pollIntroduction(poll, currentYear)}
+    html`${isOrganizer ? BACK_TO_POLLS : ''}
+${pollIntroduction(poll, currentYear)}
 ${ownVote && !problems ? savedNotice(ownVote, unanswered.filter(Boolean).length) : ''}
 ${generalProblem(problems?.haveOptionsChanged ? `The options changed while you were voting, so your ${ownVote ? 'changes aren’t' : 'vote isn’t'} saved yet.` : undefined)}
 <form method="post" action="/polls/${poll.id}" id="vote" novalidate>
@@ -274,8 +322,7 @@ ${generalProblem(problems?.general)}
 <button class="primary">${ownVote ? 'Save changes' : 'Save vote'}</button>
 </form>
 ${isOrganizer ? managePoll(poll) : ''}`,
-    'vote.js',
-    ...managePollScripts(isOrganizer),
+    { isInstallable: isOrganizer, scripts: ['vote.js', ...managePollScripts(isOrganizer)] },
   )
 }
 
@@ -294,14 +341,18 @@ type Results = Viewer & {
 /** The Poll without its form, for a browser that can't vote in it. */
 export function resultsPage(poll: Poll, currentYear: number, { isOrganizer, notice, problem }: Results): Html {
   return page(
-    html`${pollIntroduction(poll, currentYear)}
+    html`${isOrganizer ? BACK_TO_POLLS : ''}
+${pollIntroduction(poll, currentYear)}
 ${notice ? html`<p class="notice" role="status">${notice}</p>` : ''}
 ${generalProblem(problem)}
 ${optionBands(poll, currentYear)}
 ${isOrganizer ? managePoll(poll) : ''}`,
-    ...managePollScripts(isOrganizer),
+    { isInstallable: isOrganizer, scripts: managePollScripts(isOrganizer) },
   )
 }
+
+/** The installed app has no back button of its own. */
+const BACK_TO_POLLS = html`<nav class="back"><a href="/">Your polls</a></nav>`
 
 /** What only the Organizer can do with the Poll. */
 function managePoll(poll: Poll): Html {
@@ -330,7 +381,7 @@ ${votes.map(({ id, name }) => html`<li class="row"><span>${name}</span><a class=
 /** Asks before a Poll is deleted. */
 export function deletePollPage({ id, title, options, votes }: Poll): Html {
   const contents = votes.length === 0 ? `${options.length} options` : `${options.length} options and ${countVotes(votes.length)}`
-  return page(html`<h1>Delete “${title}”?</h1>
+  return organizerPage(html`<h1>Delete “${title}”?</h1>
 <p class="lede">The poll with its ${contents} will be deleted for good, and its link will stop working.</p>
 <form method="post" action="/polls/${id}/delete">
 <button class="primary">Delete poll</button>
@@ -340,7 +391,7 @@ export function deletePollPage({ id, title, options, votes }: Poll): Html {
 
 /** Asks before a Vote is deleted. */
 export function deleteVotePage({ id: pollId, finalOption }: Poll, { id, name }: Vote): Html {
-  return page(html`<h1>Delete ${name}’s vote?</h1>
+  return organizerPage(html`<h1>Delete ${name}’s vote?</h1>
 <p class="lede">The name and its answers will be deleted for good.${finalOption ? '' : ` ${name} can then vote again.`}</p>
 <form method="post" action="/polls/${pollId}/votes/${id}/delete">
 <button class="primary">Delete vote</button>
@@ -354,7 +405,7 @@ function managePollScripts(isOrganizer: boolean): string[] {
 
 /** Lets the Organizer close the Poll by choosing the Final Option on its band. */
 export function closePollPage(poll: Poll, currentYear: number, problem?: string): Html {
-  return page(html`<h1>${poll.title}</h1>
+  return organizerPage(html`<h1>${poll.title}</h1>
 <p class="lede">Choose the final option. This closes the poll, and you can reopen it later.</p>
 ${generalProblem(problem)}
 <form method="post" action="/polls/${poll.id}/close">
@@ -437,7 +488,8 @@ export function signedOutPage(change: string): Html {
 }
 
 export function messagePage(heading: string, advice: string): Html {
-  return page(html`<h1>${heading}</h1>
+  const body = html`<h1>${heading}</h1>
 <p class="lede">${advice}</p>
-<p><a href="/">Go to the front page</a></p>`)
+<p><a href="/">Go to the front page</a></p>`
+  return page(body, { isInstallable: false })
 }

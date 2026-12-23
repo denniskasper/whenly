@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { findAsset } from './assets.ts'
+import { findAsset, findInstallFile } from './assets.ts'
 import { calendarFile } from './calendar.ts'
 import { texts } from './form.ts'
 import { createOrganizer } from './organizer.ts'
@@ -260,6 +260,11 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
       'Content-Type': asset.contentType,
       'Cache-Control': 'public, max-age=31536000, immutable',
     })
+  })
+
+  app.get('/install/*', (c, next) => {
+    const file = findInstallFile(c.req.path)
+    return file ? c.body(file.content, 200, { 'Content-Type': file.contentType }) : next()
   })
 
   app.notFound((c) => c.html(messagePage('This page doesn’t exist', 'Check the link and try again.'), 404))

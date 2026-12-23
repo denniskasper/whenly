@@ -4,6 +4,15 @@ A small, self-hosted way to find a date with friends. Create a poll with a few d
 
 You create, edit, close and delete polls. Friends vote and can change their vote later from the same browser. If someone switches phones, delete their vote and they can vote again. Once you've closed a poll by picking the final option, everyone can add it to their calendar.
 
+## Install it on your phone
+
+Open your Whenly's front page over HTTPS. Friends don't need to install anything.
+
+- **Android**: in Chrome, open the menu and choose "Add to Home screen", then "Install".
+- **iPhone**: in Safari, tap the share button, which may be behind the "•••" button, and choose "Add to Home Screen". If it offers "Open as Web App", leave that on.
+
+On an iPhone, the installed app doesn't share its cookies with Safari. Sign in once more there, and change a vote where you cast it: the app can't change one from Safari, or the other way round.
+
 ## Settings
 
 Whenly reads its settings from the environment.
