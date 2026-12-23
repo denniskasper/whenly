@@ -47,11 +47,16 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 /* Bands touch the edges of this column, so everything else brings its own gutter. */
 .page {
   max-width: 30rem;
   margin: 0 auto;
   padding: 2rem 0 1.5rem;
+  overflow-wrap: anywhere;
 }
 .page > :not(.bands) {
   margin-inline: var(--gutter);
@@ -64,10 +69,20 @@ h1 {
   line-height: 1.05;
   letter-spacing: -0.03em;
 }
+h2 {
+  margin: 0;
+  font-size: 1.4375rem;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
 
 .lede {
   margin-block: 0.75rem 1rem;
   color: var(--muted);
+}
+.description {
+  white-space: pre-line;
 }
 
 a {
@@ -90,7 +105,8 @@ label {
   font-size: 0.875rem;
 }
 
-input {
+input,
+textarea {
   display: block;
   width: 100%;
   min-height: 3.125rem;
@@ -101,7 +117,14 @@ input {
   color: inherit;
   font: inherit;
 }
-input[aria-invalid='true'] {
+textarea {
+  resize: vertical;
+}
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+[aria-invalid='true'] {
   border-color: var(--danger);
 }
 
@@ -119,6 +142,7 @@ button {
   -webkit-tap-highlight-color: transparent;
 }
 .primary {
+  justify-content: center;
   width: 100%;
   min-height: 3.25rem;
   margin-top: 0.875rem;
@@ -126,6 +150,7 @@ button {
   background: var(--action);
   color: #fff;
   font-weight: 600;
+  text-decoration: none;
   transition: transform 0.15s;
 }
 .primary:active {
@@ -149,6 +174,107 @@ button {
   margin: 0;
   padding: 1.125rem var(--gutter);
   background: var(--band);
+}
+/* Inside a form, bands still reach the edges of the column. */
+form > .bands {
+  margin-inline: calc(-1 * var(--gutter));
+}
+.bands:empty {
+  display: none;
+}
+a.band {
+  display: block;
+  color: inherit;
+  font-weight: 400;
+  text-decoration: none;
+}
+a.band:focus-visible {
+  outline-offset: -2px;
+}
+.band p {
+  margin: 0.125rem 0 0;
+}
+.band input {
+  margin-top: 0.625rem;
+}
+.band .problem {
+  margin-top: 0.5rem;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.new {
+  animation: appear 0.3s ease-out;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 1.375rem 0 0.5rem;
+}
+.month button {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border-radius: var(--radius);
+  background: #e6ede3;
+  font-size: 1.25rem;
+}
+.month button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.weekdays,
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  row-gap: 0.25rem;
+  margin-inline: -0.25rem;
+  text-align: center;
+}
+.weekdays {
+  padding-bottom: 0.25rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.days button {
+  width: 100%;
+  max-width: 2.875rem;
+  height: 2.875rem;
+  margin: 0 auto;
+  padding: 0;
+  border-radius: var(--radius);
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.days button[aria-pressed='true'] {
+  background: var(--action);
+  color: #fff;
+  font-weight: 600;
+}
+.days button:disabled {
+  color: #768177;
+  cursor: default;
+}
+.count {
+  margin: 1rem 0 0;
+  color: var(--muted);
+}
+.count + .bands {
+  margin-top: 0.75rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -23,5 +23,7 @@ export default defineConfig(
       'no-restricted-imports': ['error', { paths: [sqliteOnlyInStorage] }],
     },
   },
+  // The type checker already finds undefined names here, and it knows the browser's own.
+  { files: ['src/assets/*.js'], rules: { 'no-undef': 'off' } },
   { files: ['src/storage.ts'], rules: { 'no-restricted-imports': 'off' } },
 )

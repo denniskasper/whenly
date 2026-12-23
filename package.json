@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/main.ts",
     "dev": "node --watch --env-file-if-exists=.env src/main.ts",
-    "typecheck": "tsc",
+    "typecheck": "tsc && tsc --project tsconfig.browser.json",
     "lint": "eslint --max-warnings 0 .",
     "test": "node --test 'test/**/*.test.ts'"
   },

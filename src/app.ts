@@ -2,7 +2,8 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { findAsset } from './assets.ts'
 import { createOrganizer } from './organizer.ts'
-import { messagePage, pollsPage, signInPage } from './pages.ts'
+import { messagePage, missingPollPage, newPollPage, pollPage, pollReadyPage, pollsPage, signInPage } from './pages.ts'
+import { findProblems, newPollId, readPollDraft } from './polls.ts'
 import { isForgedChange, privateResponses } from './protection.ts'
 import { openStorage } from './storage.ts'
 
@@ -21,6 +22,7 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
   const organizer = createOrganizer(password, now)
   const storage = openStorage(databasePath)
   const app = new Hono()
+  const currentYear = () => new Date(now()).getFullYear()
 
   app.use(privateResponses)
   app.use(async (c, next) => {
@@ -34,7 +36,7 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
     }),
   )
 
-  app.get('/', async (c) => c.html((await organizer.isSignedIn(c)) ? pollsPage() : signInPage()))
+  app.get('/', async (c) => c.html((await organizer.isSignedIn(c)) ? pollsPage(storage.listPolls()) : signInPage()))
 
   // A failed sign-in leaves this address in the address bar.
   app.get('/sign-in', (c) => c.redirect('/', 303))
@@ -59,6 +61,31 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
   app.post('/sign-out', (c) => {
     organizer.signOut(c)
     return c.redirect('/', 303)
+  })
+
+  app.get('/polls/new', async (c) => ((await organizer.isSignedIn(c)) ? c.html(newPollPage(currentYear())) : c.redirect('/', 303)))
+
+  app.post('/polls/new', async (c) => {
+    if (!(await organizer.isSignedIn(c))) {
+      return c.html(messagePage('You’re signed out', 'Sign in on the front page, then create the poll again.'), 403)
+    }
+    const draft = readPollDraft(await c.req.parseBody({ all: true }))
+    const problems = findProblems(draft)
+    if (problems) return c.html(newPollPage(currentYear(), draft, problems), 422)
+    const id = newPollId()
+    storage.addPoll({ id, ...draft }, now())
+    return c.redirect(`/polls/${id}/ready`, 303)
+  })
+
+  app.get('/polls/:id/ready', async (c) => {
+    if (!(await organizer.isSignedIn(c))) return c.redirect('/', 303)
+    const poll = storage.findPoll(c.req.param('id'))
+    return poll ? c.html(pollReadyPage(poll)) : c.html(missingPollPage(), 404)
+  })
+
+  app.get('/polls/:id', (c) => {
+    const poll = storage.findPoll(c.req.param('id'))
+    return poll ? c.html(pollPage(poll, currentYear())) : c.html(missingPollPage(), 404)
   })
 
   app.get('/health', (c) => (storage.isReachable() ? c.text('ok') : c.text('database unreachable', 503)))

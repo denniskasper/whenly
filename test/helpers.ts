@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -34,6 +35,16 @@ export function startApp(t: TestContext, overrides: Partial<AppConfig> = {}) {
   }
 }
 
+type PollEntry = { title?: string; description?: string; options?: [day: string, note: string][] }
+
+const TWO_OPTIONS: [string, string][] = [
+  ['2026-03-14', ''],
+  ['2026-03-15', ''],
+]
+
+/** Pairs instead of a record when a form repeats a field. */
+type Fields = Record<string, string> | [string, string][]
+
 type App = Pick<ReturnType<typeof createApp>, 'fetch'>
 
 /** A browser: it keeps cookies between requests and sends the headers browsers send with forms. */
@@ -57,7 +68,7 @@ export class Browser {
   }
 
   /** Extra headers replace the usual ones; null leaves a header out. */
-  post(path: string, fields: Record<string, string> = {}, extraHeaders: Record<string, string | null> = {}) {
+  post(path: string, fields: Fields = {}, extraHeaders: Record<string, string | null> = {}) {
     const headers = new Headers({ origin: ORIGIN, 'sec-fetch-site': 'same-origin' })
     for (const [name, value] of Object.entries(extraHeaders)) {
       if (value === null) headers.delete(name)
@@ -68,6 +79,26 @@ export class Browser {
 
   signIn(password = PASSWORD) {
     return this.post('/sign-in', { password })
+  }
+
+  /** Fills in the New poll form. Options are pairs of a day and a Note. */
+  submitPoll({ title = 'Winter walk', description = '', options = TWO_OPTIONS }: PollEntry = {}) {
+    const fields: [string, string][] = [
+      ['title', title],
+      ['description', description],
+    ]
+    for (const [day, note] of options) fields.push(['day', day], ['note', note])
+    return this.post('/polls/new', fields)
+  }
+
+  /** Creates a Poll the way the Organizer does and returns the path of its link. */
+  async createPoll(entry: PollEntry = {}): Promise<string> {
+    const response = await this.submitPoll(entry)
+    assert.equal(response.status, 303)
+    const ready = await (await this.get(response.headers.get('location') ?? '')).text()
+    const [, path] = /href="([^"]*)"[^>]*>Open the poll</.exec(ready) ?? []
+    assert.ok(path, 'the page after creating links to the poll')
+    return path
   }
 
   async isSignedIn(): Promise<boolean> {
