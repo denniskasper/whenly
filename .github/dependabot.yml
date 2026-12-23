@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # Node and Alpine fixes only reach Whenly through a new base image.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+    ignore:
+      # A new major version of Node is a decision, not an update.
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
