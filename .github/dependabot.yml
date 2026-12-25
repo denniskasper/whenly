@@ -11,3 +11,16 @@ updates:
       # A new major version of Node is a decision, not an update.
       - dependency-name: node
         update-types: ['version-update:semver-major']
+
+  # Only security fixes, all in one pull request. The limit of 0 turns off ordinary updates.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: chore
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns: ['*']
