@@ -95,6 +95,9 @@ jobs:
           DOKPLOY_COMPOSE_ID: ${{ secrets.DOKPLOY_COMPOSE_ID }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Without it, a question Dokploy did not answer would count as answered.
+          set -o pipefail
+
           # Dokploy builds the newest commit on main, which may not have passed its checks yet.
           newest_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
           if [ "$newest_commit" != "$GITHUB_SHA" ]; then
