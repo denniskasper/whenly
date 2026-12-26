@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it, type TestContext } from 'node:test'
-import { bands, Browser, DAY, startApp, textOf, type OptionEntry } from './helpers.ts'
+import { bands, Browser, DAY, ORIGIN, startApp, textOf, type OptionEntry } from './helpers.ts'
 
 async function signedIn(t: TestContext) {
   const app = startApp(t)
@@ -127,6 +127,24 @@ describe('the Poll page', () => {
 
     assert.match(page, /<title>Whenly<\/title>/)
     assert.match(page, /<meta property="og:title" content="Whenly">/)
+  })
+
+  it('gives chat previews the picture of Whenly, whether the Poll is open or closed', async (t) => {
+    const { app, organizer } = await signedIn(t)
+    const path = await organizer.createPoll()
+    const messenger = new Browser(app)
+    const check = async () => {
+      // Messengers need the whole address, and most of them can't show an SVG.
+      const [, picture = ''] = /<meta property="og:image" content="([^"]*)">/.exec(await textOf(messenger.get(path))) ?? []
+      assert.equal(URL.parse(picture)?.origin, ORIGIN)
+      const response = await messenger.get(new URL(picture).pathname)
+      assert.equal(response.status, 200)
+      assert.equal(response.headers.get('content-type'), 'image/png')
+    }
+
+    await check()
+    await organizer.closePoll(path, 0)
+    await check()
   })
 })
 

@@ -109,10 +109,12 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
     if (!poll) return c.html(missingPollPage(), 404)
     // Nothing waited since reading the Poll, so these are exactly the Votes that the page shows.
     if (isOrganizer) storage.markVotesSeen(poll.id)
-    if (poll.finalOption) return c.html(resultsPage(poll, currentYear(), { isOrganizer }))
+    // Messengers only reach Whenly over HTTPS, which usually ends at a proxy that passes on the host.
+    const viewer = { isOrganizer, origin: `https://${new URL(c.req.url).host}` }
+    if (poll.finalOption) return c.html(resultsPage(poll, currentYear(), viewer))
     const ownVote = findOwnVote(c, poll)
-    if (ownVote) return c.html(pollPage(poll, currentYear(), { isOrganizer, ownVote }))
-    return c.html(isFull(poll) ? resultsPage(poll, currentYear(), { isOrganizer, notice: FULL_POLL }) : pollPage(poll, currentYear(), { isOrganizer }))
+    if (ownVote) return c.html(pollPage(poll, currentYear(), { ...viewer, ownVote }))
+    return c.html(isFull(poll) ? resultsPage(poll, currentYear(), { ...viewer, notice: FULL_POLL }) : pollPage(poll, currentYear(), viewer))
   })
 
   app.post('/polls/:id', async (c) => {
