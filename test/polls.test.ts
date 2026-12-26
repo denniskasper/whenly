@@ -206,8 +206,8 @@ describe('a New poll form with a problem', () => {
     ['a title of 101 characters', { title: 'x'.repeat(101) }, /Shorten the title to 100 characters/],
     ['a description of 1,001 characters', { description: 'x'.repeat(1001) }, /Shorten the description to 1,000 characters/],
     ['a Note of 61 characters', { options: [...days(1), ['2026-06-01', 'x'.repeat(61)]] }, /Shorten this note to 60 characters/],
-    ['a repeated day and Note', { options: [['2026-03-14', 'brunch'], ['2026-03-14', ' brunch ']] }, /same day and note/],
-    ['a repeated day without Notes', { options: [['2026-03-14', ''], ['2026-03-14', '']] }, /same day and note/],
+    ['a repeated day and Note', { options: [['2026-03-14', 'brunch'], ['2026-03-14', ' brunch ']] }, /same day, start time and note/],
+    ['a repeated day without Notes', { options: [['2026-03-14', ''], ['2026-03-14', '']] }, /same day, start time and note/],
   ]
   for (const [problem, change, message] of refused) {
     it(`is refused with a clear message: ${problem}`, async (t) => {

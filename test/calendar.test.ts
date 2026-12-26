@@ -128,6 +128,15 @@ describe('the calendar entry', () => {
     ])
   })
 
+  it('begins at the Start Time, wherever it is opened, without an end and without marking it as busy', async (t) => {
+    const file = await fileFor(t, { title: 'Winter walk', options: [['2026-03-14', 'dinner', '19:15'], ['2026-03-15', '']] })
+
+    assert.equal(valueOf(file, 'DTSTART'), '20260314T191500')
+    assert.ok(!readCalendar(file).some(([name]) => /^(DTEND|DURATION|DTSTART;)/.test(name)))
+    assert.equal(valueOf(file, 'TRANSP'), 'TRANSPARENT')
+    assert.equal(valueOf(file, 'SUMMARY'), 'Winter walk\\, dinner')
+  })
+
   it('leaves out a missing Note and description', async (t) => {
     const file = await fileFor(t, { title: 'Winter walk' })
 

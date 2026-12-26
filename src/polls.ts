@@ -13,9 +13,18 @@ const LIMITS = {
   mostOptions: 30,
 }
 
+/** Every Start Time that an Option can have: each quarter of an hour, from "00:00" to "23:45". */
+export const START_TIMES = Array.from({ length: 24 * 4 }, (_, index) => {
+  const hour = String(Math.floor(index / 4)).padStart(2, '0')
+  const minute = String((index % 4) * 15).padStart(2, '0')
+  return `${hour}:${minute}`
+})
+
 export type Option = {
   /** A calendar day, such as "2026-03-14". */
   day: string
+  /** A time of day, such as "19:00". Empty when there is none. */
+  startTime: string
   /** Empty when there is none. */
   note: string
 }
@@ -42,7 +51,7 @@ export type PollDraft = {
 
 export type PollOption = Option & {
   id: number
-  /** Goes up whenever the day or Note changes, so an Answer to what it said before can be told apart. */
+  /** Goes up whenever the day, Start Time or Note changes, so an Answer to what it said before can be told apart. */
   revision: number
 }
 
@@ -72,7 +81,7 @@ export function newPollId(): string {
 }
 
 /**
- * Reads a submitted Poll form, which repeats the fields "option", "day" and "note" for every
+ * Reads a submitted Poll form, which repeats the fields "option", "day", "start-time" and "note" for every
  * Option. When editing, it takes the Options that the Poll has now.
  */
 export function readPollDraft(fields: FormFields, current?: PollOption[]): PollDraft {
@@ -96,8 +105,12 @@ export function isPlaceName(name: string): boolean {
 
 function readOptions(fields: FormFields, current: PollOption[]): OptionDraft[] {
   const ids = texts(fields['option'])
+  const startTimes = texts(fields['start-time'])
   const notes = texts(fields['note'])
-  const entries = texts(fields['day']).map((day, index) => ({ id: ids[index], day, note: notes[index] ?? '' }))
+  const entries = texts(fields['day']).map((day, index) => ({
+    id: ids[index],
+    option: { day, startTime: readStartTime(startTimes[index]), note: notes[index] ?? '' },
+  }))
 
   const unmatched = new Set(current)
   const take = (matches: (option: PollOption) => boolean) => {
@@ -106,18 +119,23 @@ function readOptions(fields: FormFields, current: PollOption[]): OptionDraft[] {
     return found
   }
   const byId = entries.map((entry) => take(({ id }) => String(id) === entry.id))
-  const options = entries.map(({ day, note }, index): OptionDraft => {
+  const options = entries.map(({ option }, index): OptionDraft => {
     // An Option that was removed and added again, or saved twice by a double tap, is still the same one.
-    const match = byId[index] ?? take((option) => isSame(option, { day, note }))
-    return match ? { id: match.id, day, note } : { day, note }
+    const match = byId[index] ?? take((saved) => isSame(saved, option))
+    return match ? { id: match.id, ...option } : option
   })
   // The calendar only offers real days, so anything else wasn't entered by a person. Only the
   // day of an Option that the Poll already has can be cleared.
   return options.filter(({ id, day }) => id !== undefined || isDay(day))
 }
 
+/** The form only offers the Start Times, so anything else wasn't entered by a person. */
+function readStartTime(text = ''): string {
+  return START_TIMES.includes(text) ? text : ''
+}
+
 function isSame(one: Option, other: Option): boolean {
-  return one.day === other.day && one.note === other.note
+  return one.day === other.day && one.startTime === other.startTime && one.note === other.note
 }
 
 /** The name of the form field that holds which Options the form shows. */
@@ -152,6 +170,7 @@ export function keepOptions(draft: PollDraft, removals: PollOption[]): PollDraft
   const order = ({ id = Infinity }: OptionDraft) => id
   const options = [...draft.options, ...removals].sort((one, other) => {
     if (one.day !== other.day) return one.day < other.day ? -1 : 1
+    if (one.startTime !== other.startTime) return one.startTime < other.startTime ? -1 : 1
     return order(one) < order(other) ? -1 : order(one) > order(other) ? 1 : 0
   })
   return { ...draft, options }
@@ -173,7 +192,7 @@ export function changesOptions(draft: PollDraft, poll: Poll): boolean {
 
 /**
  * Checks an edit against the limits and against what has been answered. In the returned draft,
- * answered Options have their saved day and Note again.
+ * answered Options have their saved day, Start Time and Note again.
  */
 export function checkEdit(draft: PollDraft, poll: Poll): { draft: PollDraft; problems: PollProblems | undefined } {
   const locked = new Set<number>()
@@ -187,7 +206,7 @@ export function checkEdit(draft: PollDraft, poll: Poll): { draft: PollDraft; pro
   const problems = findProblems(checked)
   if (locked.size === 0) return { draft: checked, problems }
   const byOption = new Map(problems?.byOption)
-  for (const index of locked) byOption.set(index, 'Someone answered this option in the meantime, so its day and note can’t change anymore.')
+  for (const index of locked) byOption.set(index, 'Someone answered this option in the meantime, so it can only be removed now.')
   return { draft: checked, problems: { ...problems, byOption } }
 }
 
@@ -226,13 +245,14 @@ export function findProblems({ title, description, place, options }: PollDraft):
     problems.options = `A poll can have at most ${LIMITS.mostOptions} options, and this one has ${options.length}. Remove some.`
   }
 
-  options.forEach(({ day, note }, index) => {
+  options.forEach((option, index) => {
+    const { day, note } = option
     if (!isDay(day)) {
       problems.byOption.set(index, 'Choose a day.')
     } else if (note.length > LIMITS.noteLength) {
       problems.byOption.set(index, tooLong('this note', note, LIMITS.noteLength))
-    } else if (options.findIndex((other) => isSame(other, { day, note })) < index) {
-      problems.byOption.set(index, 'Another option has the same day and note. Change the note or remove one of them.')
+    } else if (options.findIndex((other) => isSame(other, option)) < index) {
+      problems.byOption.set(index, 'Another option has the same day, start time and note. Change or remove one of them.')
     }
   })
 

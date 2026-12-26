@@ -29,12 +29,31 @@ describe('the message for the chat', () => {
 
     await organizer.closePoll(path, 2)
     for (const page of [path, `${path}/ready`]) {
-      assert.deepEqual(messageOn(await textOf(organizer.get(page))), ['Winter walk', 'Save the date: Sat 21 March, from 19:00', path], page)
+      assert.deepEqual(messageOn(await textOf(organizer.get(page))), ['Winter walk', 'Sat 21 March, from 19:00', path], page)
     }
     await organizer.reopenPoll(path)
     assert.equal(await secondLine(), 'Which days work for you?')
     await organizer.closePoll(path, 1)
-    assert.equal(await secondLine(), 'Save the date: Sun 15 March')
+    assert.equal(await secondLine(), 'Sun 15 March')
+  })
+
+  it('says the time and place, while the Poll is open and once it is closed', async (t) => {
+    const { organizer } = await startPoll(t)
+    const path = await organizer.createPoll({ title: 'Winter walk', place: 'Zoo Berlin', mapLink: 'https://example.com/map', options: [['2026-03-14', 'dinner', '19:00'], ['2026-03-15', '', '19:00']] })
+    const message = async () => messageOn(await textOf(organizer.get(path)))
+
+    assert.deepEqual(await message(), ['Winter walk', 'Which days work for you?', '19:00', 'Zoo Berlin', path])
+    await organizer.closePoll(path, 0)
+    assert.deepEqual(await message(), ['Winter walk', 'Sat 14 March, 19:00, dinner', 'Zoo Berlin', path])
+  })
+
+  it('leaves out a time that not every Option has, and a Place without a name', async (t) => {
+    for (const other of ['11:00', '']) {
+      const { organizer } = await startPoll(t)
+      const path = await organizer.createPoll({ title: 'Winter walk', mapLink: 'https://example.com/map', options: [['2026-03-14', '', '19:00'], ['2026-03-15', '', other]] })
+
+      assert.deepEqual(messageOn(await textOf(organizer.get(path))), ['Winter walk', 'Which days work for you?', path])
+    }
   })
 
   it('names the year of the Final Option only when it is not the current one', async (t) => {
@@ -43,7 +62,7 @@ describe('the message for the chat', () => {
 
     app.advance(365 * DAY)
     await organizer.signIn()
-    assert.equal(messageOn(await textOf(organizer.get(path)))?.[1], 'Save the date: Sat 14 March 2026, brunch')
+    assert.equal(messageOn(await textOf(organizer.get(path)))?.[1], 'Sat 14 March 2026, brunch')
   })
 
   it('keeps titles and Notes exactly as entered, without running them as HTML', async (t) => {
@@ -56,7 +75,7 @@ describe('the message for the chat', () => {
     assert.equal(messageOn(await textOf(organizer.get(path)))?.[0], title)
     await organizer.closePoll(path, 0)
     const page = await textOf(organizer.get(path))
-    assert.deepEqual(messageOn(page), [title, `Save the date: Sat 14 March, ${note}`, path])
+    assert.deepEqual(messageOn(page), [title, `Sat 14 March, ${note}`, path])
     for (const entered of [title, note]) assert.ok(!page.includes(entered), 'the page holds it only escaped')
   })
 

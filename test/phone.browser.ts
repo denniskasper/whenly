@@ -50,9 +50,23 @@ it('takes a Poll from the calendar to its Final Option on phones', { timeout: 60
   await organizer.getByRole('link', { name: 'New poll' }).tap()
   await organizer.getByLabel('Title').fill('Winter walk')
   await organizer.getByRole('button', { name: 'Sat 14 March', exact: true }).tap()
+  // The next days start with the Start Time of the one before, which can be cleared again.
+  const startTime = (day: string) => organizer.getByRole('group', { name: day, exact: true }).getByLabel('Start time')
+  await startTime('Sat 14 March').selectOption('19:00')
   await organizer.getByRole('button', { name: 'Sun 15 March', exact: true }).tap()
   await organizer.getByRole('button', { name: 'Next month' }).tap()
   await organizer.getByRole('button', { name: 'Sat 4 April', exact: true }).tap()
+  await expect(startTime('Sun 15 March')).toHaveValue('19:00')
+  await expect(startTime('Sat 4 April')).toHaveValue('19:00')
+
+  // One list sets the Start Time of every Option, and says when they differ.
+  const allTimes = organizer.getByLabel('Same start time for all')
+  await expect(allTimes).toHaveValue('19:00')
+  await allTimes.selectOption('11:30')
+  for (const day of ['Sat 14 March', 'Sun 15 March', 'Sat 4 April']) await expect(startTime(day)).toHaveValue('11:30')
+  await startTime('Sat 14 March').selectOption('19:00')
+  await expect(allTimes).toHaveValue('different')
+  await startTime('Sat 4 April').selectOption('')
   await expect(organizer.getByText('3 options', { exact: true })).toBeVisible()
   await organizer.getByRole('group', { name: 'Sat 14 March', exact: true }).getByLabel('Note').fill('brunch')
   await organizer.getByRole('group', { name: 'Sun 15 March', exact: true }).getByRole('button', { name: 'Remove' }).tap()
@@ -74,7 +88,7 @@ it('takes a Poll from the calendar to its Final Option on phones', { timeout: 60
 
   // A friend votes, and the bands already count along while they answer.
   await friend.goto(new URL(organizer.url()).pathname)
-  await answer(friend, 'Sat 14 March, brunch', 'Yes')
+  await answer(friend, 'Sat 14 March, 19:00, brunch', 'Yes')
   await expect(band(friend, 'Sat 14 March')).toContainText('1 of 1')
   await expect(band(friend, 'Sat 14 March')).toContainText('1 yes: You')
   await answer(friend, 'Sat 4 April', 'No')
@@ -84,7 +98,7 @@ it('takes a Poll from the calendar to its Final Option on phones', { timeout: 60
   await expect(friend.getByText('Your vote is saved, Kim. You can change it here.')).toBeVisible()
 
   // The friend changes the Vote, which moves the most yeses to the other Option.
-  await answer(friend, 'Sat 14 March, brunch', 'No')
+  await answer(friend, 'Sat 14 March, 19:00, brunch', 'No')
   await answer(friend, 'Sat 4 April', 'Yes')
   // The page already looks saved, so wait for the one that comes back from the server.
   const saved = friend.waitForEvent('load')

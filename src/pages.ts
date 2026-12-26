@@ -2,7 +2,7 @@ import { html } from 'hono/html'
 import { assetPath, installPath } from './assets.ts'
 import { formatDay, isDay } from './assets/dates.js'
 import { describeResults, describeUnanswered } from './assets/results.js'
-import { isAnswered, namesBehind, SHOWN_FIELD, shownOptions, type Option, type OptionDraft, type Place, type Poll, type PollDraft, type PollOption, type PollProblems, type PollSummary } from './polls.ts'
+import { isAnswered, namesBehind, SHOWN_FIELD, shownOptions, START_TIMES, type Option, type OptionDraft, type Place, type Poll, type PollDraft, type PollOption, type PollProblems, type PollSummary } from './polls.ts'
 import { version } from './version.ts'
 import { answerField, answersByOption, CHANGE_FIELD, type Answer, type Unseen, type Vote, type VoteDraft, type VoteProblems } from './votes.ts'
 
@@ -175,7 +175,7 @@ ${removals.map((option) => {
   const names = namesBehind(poll, option.id)
   return html`<div class="band">
 <h2>${formatDay(option.day, currentYear)}</h2>
-${option.note ? html`<p class="note">${option.note}</p>` : ''}
+${detailsLine(option)}
 <p>${names.length === 1 ? '1 answer' : `${names.length} answers`}: ${names.join(', ')}</p>
 </div>
 `
@@ -187,7 +187,7 @@ ${hiddenField('description', description)}
 ${hiddenField('place', place.name)}
 ${hiddenField('map-link', place.link)}
 ${hiddenField(SHOWN_FIELD, shownOptions(poll.options))}
-${options.map(({ id, day, note }) => [hiddenField('option', id ?? ''), hiddenField('day', day), hiddenField('note', note)])}
+${options.map(hiddenOption)}
 ${removals.map((option) => hiddenField(CONFIRMED_FIELD, confirmation(poll, option)))}
 <button class="primary">Remove and save changes</button>
 <button class="secondary" name="${KEEP_FIELD}" value="yes">Keep ${isOne ? 'it' : 'them'} and continue editing</button>
@@ -229,6 +229,10 @@ function optionsEditor({ options }: PollDraft, currentYear: number, problems: Po
 </div>
 ${generalProblem(problems.options)}
 <p class="count" id="option-count" role="status"></p>
+<label class="start-time" id="all-start-times" hidden>Same start time for all <select autocomplete="off">
+<option value="different" disabled hidden>Different</option>
+${startTimeChoices()}
+</select></label>
 <div class="bands" id="options">
 ${options.map((option, index) => {
   const problem = problems.byOption.get(index)
@@ -252,15 +256,27 @@ function optionFields(option: OptionDraft | undefined, currentYear: number, prob
     ? hiddenField('day', option?.day ?? '')
     : html`<input type="date" name="day" autocomplete="off" aria-label="Day" value="${option.day}"${invalid(problemId, isMissingDay ? problem : undefined)}>`
   return editorBand(option && !isMissingDay ? formatDay(option.day, currentYear) : '', html`${hiddenField('option', option?.id ?? '')}${dayField}
-<input name="note" autocomplete="off" enterkeyhint="done" aria-label="Note" placeholder="Add a note, like “from 19:00”" value="${option?.note ?? ''}"${invalid(problemId, isMissingDay ? undefined : problem)}>
+${startTimeField(option?.startTime)}
+<input name="note" autocomplete="off" enterkeyhint="done" aria-label="Note" placeholder="Add a note, like “brunch”" value="${option?.note ?? ''}"${invalid(problemId, isMissingDay ? undefined : problem)}>
 ${problemText(problemId, problem)}`)
 }
 
+/** A list, because the browser's own time picker shows AM and PM on some devices, and every single minute. */
+function startTimeField(chosen = ''): Html {
+  return html`<label class="start-time">Start time (optional) <select name="start-time" autocomplete="off">
+${startTimeChoices(chosen)}
+</select></label>`
+}
+
+function startTimeChoices(chosen?: string): Html[] {
+  return ['', ...START_TIMES].map((time) => html`<option value="${time}"${time === chosen ? html` selected` : ''}>${time || '–'}</option>`)
+}
+
 /** An answered Option in the form. It can only be removed, so that nobody's Answer ends up meaning something else. */
-function lockedOption({ id, day, note }: OptionDraft, currentYear: number, problem?: string): Html {
-  return editorBand(formatDay(day, currentYear), html`${note ? html`<p class="note">${note}</p>` : ''}
-${hiddenField('option', id ?? '')}${hiddenField('day', day)}${hiddenField('note', note)}
-<p class="hint">Already answered, so the day and note can’t change.</p>
+function lockedOption(option: OptionDraft, currentYear: number, problem?: string): Html {
+  return editorBand(formatDay(option.day, currentYear), html`${detailsLine(option)}
+${hiddenOption(option)}
+<p class="hint">Already answered, so it can only be removed.</p>
 ${generalProblem(problem)}`)
 }
 
@@ -306,9 +322,20 @@ function copyMessage(poll: Poll, currentYear: number): Html {
 <div class="uncopied" id="uncopied-message" hidden></div>`
 }
 
-/** What the message for the chat says above the link. */
-function chatText({ title, finalOption }: Poll, currentYear: number): string {
-  return `${title}\n${finalOption ? `Save the date: ${describeOption(finalOption, currentYear)}` : 'Which days work for you?'}`
+/**
+ * What the message for the chat says above the link. It leaves out the link to the map, because
+ * messengers would show a preview of that instead of the Poll.
+ */
+function chatText({ title, place, options, finalOption }: Poll, currentYear: number): string {
+  const startTime = options[0]?.startTime
+  const isSameTime = options.every((option) => option.startTime === startTime)
+  return [
+    title,
+    finalOption ? describeOption(finalOption, currentYear) : 'Which days work for you?',
+    // The Final Option already says its own.
+    !finalOption && startTime && isSameTime ? startTime : '',
+    place.name,
+  ].filter(Boolean).join('\n')
 }
 
 const EMPTY_VOTE: VoteDraft = { name: '', answers: new Map() }
@@ -453,14 +480,28 @@ ${optionBands(poll, currentYear, undefined, (option) => chooseButton(option, cur
 <p><a class="secondary" href="/polls/${poll.id}">Keep voting open</a></p>`)
 }
 
+function hiddenOption({ id, day, startTime, note }: OptionDraft): Html {
+  return html`${hiddenField('option', id ?? '')}${hiddenField('day', day)}${hiddenField('start-time', startTime)}${hiddenField('note', note)}`
+}
+
 function chooseButton(option: PollOption, currentYear: number): Html {
   const text = 'Choose this option'
   return html`<button class="primary" name="option" value="${option.id}" aria-label="${text}: ${describeOption(option, currentYear)}">${text}</button>`
 }
 
-/** An Option in one line, such as "Sat 14 March, brunch". */
-function describeOption({ day, note }: Option, currentYear: number): string {
-  return note ? `${formatDay(day, currentYear)}, ${note}` : formatDay(day, currentYear)
+/** An Option in one line, such as "Sat 14 March, 19:00, brunch". */
+function describeOption(option: Option, currentYear: number): string {
+  return [formatDay(option.day, currentYear), describeDetails(option)].filter(Boolean).join(', ')
+}
+
+/** What an Option says besides its day, such as "19:00, brunch". */
+function describeDetails({ startTime, note }: Option): string {
+  return [startTime, note].filter(Boolean).join(', ')
+}
+
+function detailsLine(option: Option): Html | '' {
+  const details = describeDetails(option)
+  return details ? html`<p class="note">${details}</p>` : ''
 }
 
 /** Leaves the Poll open, because Answers that aren't saved yet would be gone after coming back. */
@@ -475,7 +516,7 @@ ${description ? html`<p class="lede description">${description}</p>` : ''}
 ${finalOption ? html`<div class="final">
 <p>It’s happening on</p>
 <h2>${formatDay(finalOption.day, currentYear)}</h2>
-${finalOption.note ? html`<p class="note">${finalOption.note}</p>` : ''}
+${detailsLine(finalOption)}
 ${placeLine(place)}
 <a class="secondary" href="/polls/${id}/calendar.ics">Add to calendar</a>
 </div>` : placeLine(place)}`
@@ -495,7 +536,7 @@ ${poll.options.map((option, index) => {
 <svg class="fill" aria-hidden="true"><rect width="${fill}" height="100%"/></svg>
 <div class="result">
 <div><h2>${formatDay(option.day, currentYear)}</h2>
-${option.note ? html`<p class="note">${option.note}</p>` : ''}</div>
+${detailsLine(option)}</div>
 <div class="tally"><p class="count">${count}</p>${poll.finalOption ? '' : html`<p class="tag">${tag}</p>`}</div>
 </div>
 <p class="names" data-names="yes">${yes}</p>

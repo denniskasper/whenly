@@ -6,6 +6,7 @@ import { element } from './element.js'
 
 const options = element('options')
 const blank = /** @type {HTMLTemplateElement} */ (element('new-option'))
+const allStartTimes = /** @type {HTMLSelectElement} */ (element('all-start-times').querySelector('select'))
 const previous = /** @type {HTMLButtonElement} */ (element('previous-month'))
 const next = /** @type {HTMLButtonElement} */ (element('next-month'))
 
@@ -14,6 +15,12 @@ const next = /** @type {HTMLButtonElement} */ (element('next-month'))
  * @type {Map<string, Element[]>}
  */
 const untapped = new Map()
+
+/**
+ * The Option added last, whose Start Time the next tapped day begins with. On a form that already
+ * has Options, those without an id are the newest, and the latest day stands for them.
+ */
+let lastAdded = bands().sort((one, other) => addedOrder(one) - addedOrder(other)).at(-1)
 
 let now = new Date()
 let today = toDay(now)
@@ -33,11 +40,11 @@ element('days').addEventListener('click', ({ target }) => {
     proposed.forEach((band) => band.remove())
     untapped.set(day, proposed)
   } else {
-    // Tapping the day again brings back its Notes.
+    // Tapping the day again brings back its Start Times and Notes.
     const former = untapped.get(day)
     untapped.delete(day)
     if (former) former.forEach((band) => insertBand(band, day))
-    else addOption(day)
+    else addOption(day, lastAdded && field(lastAdded, 'start-time').value)
   }
   update()
 })
@@ -72,7 +79,14 @@ options.addEventListener('focusout', ({ target }) => {
   update()
 })
 
-// "Done" on a phone's keyboard would otherwise send the form halfway through the Notes.
+allStartTimes.addEventListener('change', () => {
+  for (const startTime of startTimes()) startTime.value = allStartTimes.value
+})
+options.addEventListener('change', ({ target }) => {
+  if (target instanceof HTMLSelectElement) update()
+})
+
+// "Done" on a phone's keyboard would otherwise send the form halfway through the Options.
 options.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement)) return
   event.preventDefault()
@@ -132,6 +146,10 @@ function drawMonth() {
 
 /** Brings everything that depends on the Options up to date. */
 function update() {
+  const [first, ...others] = startTimes().map(({ value }) => value)
+  element('all-start-times').hidden = others.length === 0
+  allStartTimes.value = others.every((value) => value === first) ? (first ?? '') : 'different'
+
   const days = proposedDays()
   for (const button of element('days').querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(days.includes(button.dataset['day'] ?? '')))
@@ -143,14 +161,17 @@ function update() {
 /**
  * Adds a new Option.
  * @param {string} day
+ * @param {string} [startTime]
  */
-function addOption(day) {
+function addOption(day, startTime = '') {
   const band = /** @type {DocumentFragment} */ (blank.content.cloneNode(true)).querySelector('.band')
   if (!band) throw new Error('The page has no blank option.')
   nameBand(band, day)
   band.classList.add('new')
   field(band, 'day').value = day
+  field(band, 'start-time').value = startTime
   insertBand(band, day)
+  lastAdded = band
   return band
 }
 
@@ -194,8 +215,18 @@ function bands() {
   return [...options.querySelectorAll('.band')]
 }
 
+/** The Start Times that can still be chosen, which leaves out those of answered Options. */
+function startTimes() {
+  return [...options.querySelectorAll('select')]
+}
+
 function proposedDays() {
   return bands().map(dayOf).sort()
+}
+
+/** @param {Element} band */
+function addedOrder(band) {
+  return Number(field(band, 'option').value || Number.MAX_SAFE_INTEGER)
 }
 
 /** @param {Element} band */
@@ -208,8 +239,8 @@ function dayOf(band) {
  * @param {string} name
  */
 function field(band, name) {
-  const input = band.querySelector(`input[name=${name}]`)
-  if (!(input instanceof HTMLInputElement)) throw new Error(`An option has no ${name}.`)
+  const input = band.querySelector(`[name=${name}]`)
+  if (!(input instanceof HTMLInputElement || input instanceof HTMLSelectElement)) throw new Error(`An option has no ${name}.`)
   return input
 }
 
