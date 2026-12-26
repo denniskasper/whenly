@@ -20,6 +20,10 @@ _Avoid_: Slot, time slot, date (when the **Option** is meant)
 Free text on an **Option**, such as "from 19:00" or "brunch". It is for people to read and carries no meaning for Whenly.
 _Avoid_: Time, comment
 
+**Place**:
+Where a **Poll** is meant to happen, the same for all its **Options**. It has a name, a link to a map, or both.
+_Avoid_: Location, venue, address
+
 **Participant**:
 A friend who has voted in a **Poll**, known only by a name that is unique within that **Poll**. The same friend in two **Polls** is two unrelated **Participants**.
 _Avoid_: User, account, voter, guest

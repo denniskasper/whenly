@@ -77,7 +77,7 @@ describe('database', () => {
     const page = await textOf(organizer.get('/polls/old'))
     assert.deepEqual(bands(page), ['Sat 14 March', 'brunch', 'Sun 15 March'])
     assert.deepEqual(resultsOn(page).map(({ yes, no }) => [yes, no]), [['2 yes: Kim, Ben', '0 no'], ['1 yes: Ben', '1 no: Kim']])
-    assert.doesNotMatch(page, /Since you last looked/)
+    assert.doesNotMatch(page, /Since you last looked|class="place"/)
   })
 
   it('stops the start when it belongs to a newer Whenly', (t) => {

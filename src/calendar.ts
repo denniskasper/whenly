@@ -10,8 +10,10 @@ const LONGEST_LINE_BYTES = 75
  * The Final Option of a Poll as an iCalendar file (RFC 5545). Calendars are often synced or
  * shared, so it says nothing about the Votes and doesn't lead back to the Poll.
  */
-export function calendarFile({ id, title, description }: Poll, finalOption: PollOption, now: number): string {
+export function calendarFile({ id, title, description, place }: Poll, finalOption: PollOption, now: number): string {
   const { day, note } = finalOption
+  // Calendars search for a location by its name, which can miss the spot that the link leads to.
+  const details = [description, place.link].filter(Boolean).join('\n')
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -25,7 +27,8 @@ export function calendarFile({ id, title, description }: Poll, finalOption: Poll
     // Otherwise calendars show the whole day as busy, even for a dinner "from 19:00".
     'TRANSP:TRANSPARENT',
     `SUMMARY:${escapeText(note ? `${title}, ${note}` : title)}`,
-    ...(description ? [`DESCRIPTION:${escapeText(description)}`] : []),
+    ...(place.name ? [`LOCATION:${escapeText(place.name)}`] : []),
+    ...(details ? [`DESCRIPTION:${escapeText(details)}`] : []),
     'END:VEVENT',
     'END:VCALENDAR',
   ]

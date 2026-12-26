@@ -41,7 +41,7 @@ export function startApp(t: TestContext, overrides: Partial<AppConfig> = {}) {
 
 export type OptionEntry = [day: string, note: string]
 
-type PollEntry = { title?: string; description?: string; options?: OptionEntry[] }
+type PollEntry = { title?: string; description?: string; place?: string; mapLink?: string; options?: OptionEntry[] }
 
 const TWO_OPTIONS: OptionEntry[] = [
   ['2026-03-14', ''],
@@ -93,10 +93,12 @@ export class Browser {
   }
 
   /** Fills in the New poll form. Options are pairs of a day and a Note. */
-  submitPoll({ title = 'Winter walk', description = '', options = TWO_OPTIONS }: PollEntry = {}) {
+  submitPoll({ title = 'Winter walk', description = '', place = '', mapLink = '', options = TWO_OPTIONS }: PollEntry = {}) {
     const fields: [string, string][] = [
       ['title', title],
       ['description', description],
+      ['place', place],
+      ['map-link', mapLink],
     ]
     for (const [day, note] of options) fields.push(['day', day], ['note', note])
     return this.post('/polls/new', fields)
@@ -204,6 +206,8 @@ type EditOption = { id: string; day: string; note: string }
 export type EditEntry = {
   title: string
   description: string
+  place: string
+  mapLink: string
   options: EditOption[]
   /** The fields that only the page itself fills in. */
   others: [string, string][]
@@ -228,15 +232,19 @@ export function editEntryOn(page: string): EditEntry {
   return {
     title: values('title')[0] ?? '',
     description: description === undefined ? (values('description')[0] ?? '') : unescape(description),
+    place: values('place')[0] ?? '',
+    mapLink: values('map-link')[0] ?? '',
     options: values('option').map((id, index) => ({ id, day: days[index] ?? '', note: notes[index] ?? '' })),
-    others: fields.filter(([name]) => !['title', 'description', 'option', 'day', 'note'].includes(name)),
+    others: fields.filter(([name]) => !['title', 'description', 'place', 'map-link', 'option', 'day', 'note'].includes(name)),
   }
 }
 
-export function editFields({ title, description, options, others }: EditEntry): [string, string][] {
+export function editFields({ title, description, place, mapLink, options, others }: EditEntry): [string, string][] {
   return [
     ['title', title],
     ['description', description],
+    ['place', place],
+    ['map-link', mapLink],
     ...options.flatMap(({ id, day, note }): [string, string][] => [['option', id], ['day', day], ['note', note]]),
     ...others,
   ]

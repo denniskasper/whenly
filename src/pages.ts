@@ -2,7 +2,7 @@ import { html } from 'hono/html'
 import { assetPath, installPath } from './assets.ts'
 import { formatDay, isDay } from './assets/dates.js'
 import { describeResults, describeUnanswered } from './assets/results.js'
-import { isAnswered, namesBehind, SHOWN_FIELD, shownOptions, type Option, type OptionDraft, type Poll, type PollDraft, type PollOption, type PollProblems, type PollSummary } from './polls.ts'
+import { isAnswered, namesBehind, SHOWN_FIELD, shownOptions, type Option, type OptionDraft, type Place, type Poll, type PollDraft, type PollOption, type PollProblems, type PollSummary } from './polls.ts'
 import { version } from './version.ts'
 import { answerField, answersByOption, CHANGE_FIELD, type Answer, type Unseen, type Vote, type VoteDraft, type VoteProblems } from './votes.ts'
 
@@ -121,7 +121,7 @@ function countVotes(count: number): string {
   return count === 1 ? '1 vote' : `${count} votes`
 }
 
-const EMPTY_DRAFT: PollDraft = { title: '', description: '', options: [] }
+const EMPTY_DRAFT: PollDraft = { title: '', description: '', place: { name: '', link: '' }, options: [] }
 const NO_PROBLEMS: PollProblems = { byOption: new Map() }
 
 export function newPollPage(currentYear: number, draft = EMPTY_DRAFT, problems = NO_PROBLEMS): Html {
@@ -166,7 +166,7 @@ ${isClosed ? '' : blankOption(currentYear)}`,
 }
 
 /** Asks before an edit deletes Answers. It carries the whole edit along, so nothing entered is lost. */
-export function confirmRemovalPage(poll: Poll, currentYear: number, { title, description, options }: PollDraft, removals: PollOption[]): Html {
+export function confirmRemovalPage(poll: Poll, currentYear: number, { title, description, place, options }: PollDraft, removals: PollOption[]): Html {
   const isOne = removals.length === 1
   return organizerPage(html`<h1>Remove ${isOne ? 'this option' : 'these options'}?</h1>
 <p class="lede">${isOne ? 'Its' : 'Their'} answers will be deleted for good.</p>
@@ -184,6 +184,8 @@ ${option.note ? html`<p class="note">${option.note}</p>` : ''}
 <form method="post" action="/polls/${poll.id}/edit">
 ${hiddenField('title', title)}
 ${hiddenField('description', description)}
+${hiddenField('place', place.name)}
+${hiddenField('map-link', place.link)}
 ${hiddenField(SHOWN_FIELD, shownOptions(poll.options))}
 ${options.map(({ id, day, note }) => [hiddenField('option', id ?? ''), hiddenField('day', day), hiddenField('note', note)])}
 ${removals.map((option) => hiddenField(CONFIRMED_FIELD, confirmation(poll, option)))}
@@ -204,7 +206,13 @@ function textFields(draft: PollDraft, problems: PollProblems): Html {
 ${problemText('title-problem', problems.title)}
 <label for="description">Description (optional)</label>
 <textarea id="description" name="description" rows="2"${invalid('description-problem', problems.description)}>${draft.description}</textarea>
-${problemText('description-problem', problems.description)}`
+${problemText('description-problem', problems.description)}
+<label for="place">Place (optional)</label>
+<input id="place" name="place" autocomplete="off" value="${draft.place.name}"${invalid('place-problem', problems.place)}>
+${problemText('place-problem', problems.place)}
+<label for="map-link">Map link (optional)</label>
+<input id="map-link" name="map-link" type="url" autocomplete="off" value="${draft.place.link}"${invalid('map-link-problem', problems.mapLink)}>
+${problemText('map-link-problem', problems.mapLink)}`
 }
 
 /** The calendar and the Options. Needs the script poll-form.js and the blank Option. */
@@ -455,15 +463,22 @@ function describeOption({ day, note }: Option, currentYear: number): string {
   return note ? `${formatDay(day, currentYear)}, ${note}` : formatDay(day, currentYear)
 }
 
-function pollIntroduction({ id, title, description, finalOption }: Poll, currentYear: number): Html {
+/** Leaves the Poll open, because Answers that aren't saved yet would be gone after coming back. */
+function placeLine({ name, link }: Place): Html | '' {
+  if (!name && !link) return ''
+  return html`<p class="place">${link ? html`<a href="${link}" target="_blank" rel="noreferrer">${name || 'Open map'}</a>` : name}</p>`
+}
+
+function pollIntroduction({ id, title, description, place, finalOption }: Poll, currentYear: number): Html {
   return html`<h1>${title}</h1>
 ${description ? html`<p class="lede description">${description}</p>` : ''}
 ${finalOption ? html`<div class="final">
 <p>It’s happening on</p>
 <h2>${formatDay(finalOption.day, currentYear)}</h2>
 ${finalOption.note ? html`<p class="note">${finalOption.note}</p>` : ''}
+${placeLine(place)}
 <a class="secondary" href="/polls/${id}/calendar.ics">Add to calendar</a>
-</div>` : ''}`
+</div>` : placeLine(place)}`
 }
 
 /** Every Option with its result, followed by whatever else belongs in its band. */

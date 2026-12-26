@@ -7,6 +7,8 @@ const LIMITS = {
   titleLength: 100,
   descriptionLength: 1000,
   noteLength: 60,
+  placeLength: 100,
+  mapLinkLength: 2000,
   fewestOptions: 2,
   mostOptions: 30,
 }
@@ -18,6 +20,14 @@ export type Option = {
   note: string
 }
 
+/** Where a Poll is meant to happen. */
+export type Place = {
+  /** Empty when there is none. */
+  name: string
+  /** Leads to a map. Empty when there is none. */
+  link: string
+}
+
 /** An Option as entered. It has an id when it stands for an Option that the Poll already has. */
 export type OptionDraft = Option & { id?: number }
 
@@ -26,6 +36,7 @@ export type PollDraft = {
   title: string
   /** Empty when there is none. */
   description: string
+  place: Place
   options: OptionDraft[]
 }
 
@@ -68,6 +79,7 @@ export function readPollDraft(fields: FormFields, current?: PollOption[]): PollD
   return {
     title: firstText(fields['title']),
     description: firstText(fields['description']),
+    place: { name: firstText(fields['place']), link: firstText(fields['map-link']) },
     // The form of a Closed Poll shows no Options, which doesn't mean to remove them all.
     options: current && !(SHOWN_FIELD in fields) ? current : readOptions(fields, current ?? []),
   }
@@ -174,6 +186,8 @@ export function checkEdit(draft: PollDraft, poll: Poll): { draft: PollDraft; pro
 export type PollProblems = {
   title?: string
   description?: string
+  place?: string
+  mapLink?: string
   /** About the number of Options. */
   options?: string
   /** About single Options, by their position in the draft. */
@@ -183,7 +197,7 @@ export type PollProblems = {
 }
 
 /** Checks a draft against the limits. Returns nothing when it can be saved. */
-export function findProblems({ title, description, options }: PollDraft): PollProblems | undefined {
+export function findProblems({ title, description, place, options }: PollDraft): PollProblems | undefined {
   const problems: PollProblems = { byOption: new Map() }
 
   if (title === '') problems.title = 'Enter a title.'
@@ -192,6 +206,10 @@ export function findProblems({ title, description, options }: PollDraft): PollPr
   if (description.length > LIMITS.descriptionLength) {
     problems.description = tooLong('the description', description, LIMITS.descriptionLength)
   }
+
+  if (place.name.length > LIMITS.placeLength) problems.place = tooLong('the place', place.name, LIMITS.placeLength)
+  if (place.link.length > LIMITS.mapLinkLength) problems.mapLink = tooLong('the map link', place.link, LIMITS.mapLinkLength)
+  else if (place.link && !isSecureLink(place.link)) problems.mapLink = 'Enter only a link that starts with https://.'
 
   if (options.length < LIMITS.fewestOptions) {
     problems.options = `Add at least ${LIMITS.fewestOptions} options.`
@@ -209,6 +227,11 @@ export function findProblems({ title, description, options }: PollDraft): PollPr
     }
   })
 
-  const hasProblems = problems.title || problems.description || problems.options || problems.byOption.size > 0
-  return hasProblems ? problems : undefined
+  const { byOption, ...others } = problems
+  return byOption.size > 0 || Object.keys(others).length > 0 ? problems : undefined
+}
+
+/** Whether the text is nothing but a link, and one that can't run a script when it's followed. */
+function isSecureLink(text: string): boolean {
+  return /^https:\/\/\S+$/i.test(text) && URL.canParse(text)
 }
