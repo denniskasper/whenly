@@ -148,7 +148,7 @@ export function confirmation(poll: Poll, { id }: PollOption): string {
   return `${id}-${namesBehind(poll, id).length}`
 }
 
-/** The Poll in a form. A Closed Poll keeps its Options, so its form only has the title and description. */
+/** The Poll in a form. A Closed Poll keeps its Options, so its form has everything else. */
 export function editPollPage(poll: Poll, currentYear: number, draft: PollDraft = poll, problems = NO_PROBLEMS): Html {
   const isClosed = Boolean(poll.finalOption)
   return organizerPage(
@@ -208,11 +208,11 @@ ${problemText('title-problem', problems.title)}
 <textarea id="description" name="description" rows="2"${invalid('description-problem', problems.description)}>${draft.description}</textarea>
 ${problemText('description-problem', problems.description)}
 <label for="place">Place (optional)</label>
-<input id="place" name="place" autocomplete="off" value="${draft.place.name}"${invalid('place-problem', problems.place)}>
-${problemText('place-problem', problems.place)}
+<input id="place" name="place" autocomplete="off" value="${draft.place.name}"${invalid('place-problem', problems.placeName)}>
+${problemText('place-problem', problems.placeName)}
 <label for="map-link">Map link (optional)</label>
-<input id="map-link" name="map-link" type="url" autocomplete="off" value="${draft.place.link}"${invalid('map-link-problem', problems.mapLink)}>
-${problemText('map-link-problem', problems.mapLink)}`
+<input id="map-link" name="map-link" type="url" autocomplete="off" value="${draft.place.link}"${invalid('map-link-problem', problems.placeLink)}>
+${problemText('map-link-problem', problems.placeLink)}`
 }
 
 /** The calendar and the Options. Needs the script poll-form.js and the blank Option. */

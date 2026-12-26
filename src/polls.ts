@@ -7,8 +7,8 @@ const LIMITS = {
   titleLength: 100,
   descriptionLength: 1000,
   noteLength: 60,
-  placeLength: 100,
-  mapLinkLength: 2000,
+  placeNameLength: 100,
+  placeLinkLength: 2000,
   fewestOptions: 2,
   mostOptions: 30,
 }
@@ -186,8 +186,8 @@ export function checkEdit(draft: PollDraft, poll: Poll): { draft: PollDraft; pro
 export type PollProblems = {
   title?: string
   description?: string
-  place?: string
-  mapLink?: string
+  placeName?: string
+  placeLink?: string
   /** About the number of Options. */
   options?: string
   /** About single Options, by their position in the draft. */
@@ -207,9 +207,9 @@ export function findProblems({ title, description, place, options }: PollDraft):
     problems.description = tooLong('the description', description, LIMITS.descriptionLength)
   }
 
-  if (place.name.length > LIMITS.placeLength) problems.place = tooLong('the place', place.name, LIMITS.placeLength)
-  if (place.link.length > LIMITS.mapLinkLength) problems.mapLink = tooLong('the map link', place.link, LIMITS.mapLinkLength)
-  else if (place.link && !isSecureLink(place.link)) problems.mapLink = 'Enter only a link that starts with https://.'
+  if (place.name.length > LIMITS.placeNameLength) problems.placeName = tooLong('the place', place.name, LIMITS.placeNameLength)
+  if (place.link.length > LIMITS.placeLinkLength) problems.placeLink = tooLong('the map link', place.link, LIMITS.placeLinkLength)
+  else if (place.link && !isSecureLink(place.link)) problems.placeLink = 'Enter only a link that starts with https://.'
 
   if (options.length < LIMITS.fewestOptions) {
     problems.options = `Add at least ${LIMITS.fewestOptions} options.`

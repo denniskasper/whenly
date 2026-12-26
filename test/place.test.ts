@@ -44,6 +44,21 @@ describe('the Place on the Poll page', () => {
     })
   }
 
+  it('is below the title and description, or below the day and Note once the Poll is closed', async (t) => {
+    const organizer = new Browser(startApp(t))
+    await organizer.signIn()
+    const path = await organizer.createPoll({ description: 'Bring snacks.', place: 'Zoo Berlin', options: [['2026-03-14', 'brunch'], ['2026-03-15', '']] })
+    const isInOrder = (page: string, ...texts: string[]) => {
+      const positions = texts.map((text) => page.indexOf(text))
+      assert.ok(!positions.includes(-1), 'the page has every text')
+      assert.deepEqual(positions, positions.toSorted((one, other) => one - other))
+    }
+
+    isInOrder(await textOf(organizer.get(path)), '<h1>', 'Bring snacks.', 'Zoo Berlin', 'Sat 14 March')
+    await organizer.closePoll(path, 0)
+    isInOrder(finalSectionOn(await textOf(organizer.get(path))) ?? '', 'Sat 14 March', 'brunch', 'Zoo Berlin', 'Add to calendar')
+  })
+
   it('opens the map beside the Poll, without telling it which Poll', async (t) => {
     const { app, path } = await startWithPlace(t, 'Zoo Berlin', LINK)
 
@@ -63,6 +78,15 @@ describe('the Place on the Poll page', () => {
 })
 
 describe('entering a Place', () => {
+  it('is offered below the description, for a new Poll and when editing', async (t) => {
+    const { organizer, path } = await startWithPlace(t, '', '')
+
+    for (const form of ['/polls/new', `${path}/edit`]) {
+      const labels = [...(await textOf(organizer.get(form))).matchAll(/<label for="[^"]*">([^<]*)</g)].map(([, label]) => label)
+      assert.deepEqual(labels, ['Title', 'Description (optional)', 'Place (optional)', 'Map link (optional)'])
+    }
+  })
+
   it('is possible at exactly the limits', async (t) => {
     const place = 'x'.repeat(100)
     const link = 'https://example.com/'.padEnd(2000, 'x')
@@ -115,7 +139,28 @@ describe('entering a Place', () => {
 
     const question = await organizer.editPoll(path, ({ options }) => ({ place: 'Zoo "Berlin"', mapLink: LINK, options: options.slice(1) }))
     assert.equal(question.status, 200)
-    assert.equal((await organizer.post(`${path}/edit`, editFields(editEntryOn(await question.text())))).status, 303)
+    const answer = editFields(editEntryOn(await question.text()))
+    const kept = editEntryOn(await textOf(organizer.post(`${path}/edit`, [...answer, ['keep', 'yes']])))
+    assert.deepEqual([kept.place, kept.mapLink], ['Zoo "Berlin"', LINK])
+
+    assert.equal((await organizer.post(`${path}/edit`, answer)).status, 303)
     assert.deepEqual(placesOn(await textOf(organizer.get(path))), [{ text: 'Zoo "Berlin"', link: LINK }])
+  })
+
+  it('is not lost when the Options changed or the Poll was closed in the meantime', async (t) => {
+    const { organizer, path } = await startWithPlace(t, '', '')
+    const { entry, send } = await organizer.openEdit(path)
+    const change = { place: 'Zoo Berlin', mapLink: LINK, options: entry.options.map((option) => ({ ...option, note: 'dinner' })) }
+    const check = async () => {
+      const response = await send(change)
+      assert.equal(response.status, 409)
+      const { place, mapLink } = editEntryOn(await response.text())
+      assert.deepEqual([place, mapLink], ['Zoo Berlin', LINK])
+    }
+
+    await organizer.editPoll(path, ({ options }) => ({ options: [...options, { id: '', day: '2026-03-20', note: '' }] }))
+    await check()
+    await organizer.closePoll(path, 0)
+    await check()
   })
 })

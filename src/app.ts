@@ -176,7 +176,7 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
     const entered = readPollDraft(fields, poll.options)
     if (changesOptions(entered, poll) && (poll.finalOption || isOutdated(fields, poll))) {
       const general = poll.finalOption
-        ? 'This poll was closed in the meantime, so its options can’t change. You can still save the title and description.'
+        ? 'This poll was closed in the meantime, so its options can’t change. You can still save everything else.'
         : 'The options changed after you opened this page. They are shown here as they are now, so make your changes to them again.'
       const draft = { ...entered, options: poll.options }
       return c.html(editPollPage(poll, currentYear(), draft, { general, byOption: new Map() }), 409)
