@@ -297,7 +297,7 @@ function copyMessage(poll: Poll, currentYear: number): Html {
 
 /** What the message for the chat says above the link. */
 function chatText({ title, finalOption }: Poll, currentYear: number): string {
-  return `${title}\n${finalOption ? describeOption(finalOption, currentYear) : 'Which days work for you?'}`
+  return `${title}\n${finalOption ? `Save the date: ${describeOption(finalOption, currentYear)}` : 'Which days work for you?'}`
 }
 
 const EMPTY_VOTE: VoteDraft = { name: '', answers: new Map() }
