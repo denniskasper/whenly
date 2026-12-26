@@ -5,7 +5,8 @@ import { Browser, startPoll, textOf, unescape } from './helpers.ts'
 /** What "Your polls" says about each Poll's Votes and Options, from top to bottom. */
 async function countsFor(organizer: Browser): Promise<string[]> {
   const page = await textOf(organizer.get('/'))
-  return [...page.matchAll(/<p>(.*) options<\/p>/g)].map(([, text = '']) => text.replaceAll(/<[^>]*>/g, ''))
+  const counts = /<p>([^<]*)(?:<span class="unseen">([^<]*)<\/span>)?([^<]*) options<\/p>/g
+  return [...page.matchAll(counts)].map(([, votes = '', unseen = '', options = '']) => votes + unseen + options)
 }
 
 /** What a Poll page says about its Unseen Votes. */
