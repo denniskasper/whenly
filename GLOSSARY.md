@@ -28,6 +28,10 @@ _Avoid_: User, account, voter, guest
 All the **Answers** one **Participant** gives in one **Poll**.
 _Avoid_: Response, submission; "vote" for a single **Answer**
 
+**Unseen Vote**:
+A **Vote** that was cast or changed since the **Organizer** last opened its **Poll**. It is either new or changed, and one that was cast and then changed in that time is new. A **Vote** the **Organizer** casts or changes while signed in is never unseen.
+_Avoid_: New vote (when changed ones are included), unread vote, notification
+
 **Answer**:
 A **Participant's** yes or no to one **Option**. There is no maybe, and a missing **Answer** is never treated as a no.
 _Avoid_: Vote, choice

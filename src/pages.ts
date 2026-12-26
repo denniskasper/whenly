@@ -273,21 +273,27 @@ function generalProblem(problem: string | undefined) {
   return problem ? html`<p class="problem" role="alert" tabindex="-1" autofocus>${problem}</p>` : ''
 }
 
-export function pollReadyPage(poll: Poll): Html {
+export function pollReadyPage(poll: Poll, currentYear: number): Html {
   return organizerPage(
     html`<h1>Your poll is ready</h1>
-<p class="lede">Paste the link into your group chat. Anyone who has it can open the poll.</p>
-<div>${copyLink(poll)}</div>
+<p class="lede">Paste the message into your group chat. Anyone who has its link can open the poll.</p>
+<div>${copyMessage(poll, currentYear)}</div>
 <p><a href="/polls/${poll.id}">Open the poll</a></p>
 <p><a href="/">Go to your polls</a></p>`,
-    'copy-link.js',
+    'copy-message.js',
   )
 }
 
-/** Needs the script copy-link.js, which also shows the button. */
-function copyLink({ id }: Poll): Html {
-  return html`<button class="primary" id="copy-link" data-link="/polls/${id}" hidden>Copy link</button>
-<p role="status" id="copy-result"></p>`
+/** Needs the script copy-message.js, which adds the link's address and also shows the button. */
+function copyMessage(poll: Poll, currentYear: number): Html {
+  return html`<button class="primary" id="copy-message" data-text="${chatText(poll, currentYear)}" data-link="/polls/${poll.id}" hidden>Copy message</button>
+<p role="status" id="copy-result"></p>
+<div class="uncopied" id="uncopied-message" hidden></div>`
+}
+
+/** What the message for the chat says above the link. */
+function chatText({ title, finalOption }: Poll, currentYear: number): string {
+  return `${title}\n${finalOption ? describeOption(finalOption, currentYear) : 'Which days work for you?'}`
 }
 
 const EMPTY_VOTE: VoteDraft = { name: '', answers: new Map() }
@@ -323,7 +329,7 @@ ${generalProblem(problems?.general)}
 <p class="problem" role="alert" id="offline" hidden>You’re offline, so your ${ownVote ? 'changes aren’t' : 'vote isn’t'} saved yet. Try again once you’re connected.</p>
 <button class="primary">${ownVote ? 'Save changes' : 'Save vote'}</button>
 </form>
-${isOrganizer ? managePoll(poll) : ''}`,
+${isOrganizer ? managePoll(poll, currentYear) : ''}`,
     { isInstallable: isOrganizer, scripts: ['vote.js', ...managePollScripts(isOrganizer)] },
   )
 }
@@ -348,7 +354,7 @@ ${pollIntroduction(poll, currentYear)}
 ${notice ? html`<p class="notice" role="status">${notice}</p>` : ''}
 ${generalProblem(problem)}
 ${optionBands(poll, currentYear)}
-${isOrganizer ? managePoll(poll) : ''}`,
+${isOrganizer ? managePoll(poll, currentYear) : ''}`,
     { isInstallable: isOrganizer, scripts: managePollScripts(isOrganizer) },
   )
 }
@@ -357,11 +363,11 @@ ${isOrganizer ? managePoll(poll) : ''}`,
 const BACK_TO_POLLS = html`<nav class="back"><a href="/">Your polls</a></nav>`
 
 /** What only the Organizer can do with the Poll. */
-function managePoll(poll: Poll): Html {
+function managePoll(poll: Poll, currentYear: number): Html {
   return html`<section class="manage">
 <h2>Manage poll</h2>
 <p>Only you see this part.</p>
-${copyLink(poll)}
+${copyMessage(poll, currentYear)}
 <a class="secondary" href="/polls/${poll.id}/edit">Edit poll</a>
 ${poll.finalOption ? html`<form method="post" action="/polls/${poll.id}/reopen">
 <button class="secondary">Reopen poll</button>
@@ -402,7 +408,7 @@ export function deleteVotePage({ id: pollId, finalOption }: Poll, { id, name }: 
 }
 
 function managePollScripts(isOrganizer: boolean): string[] {
-  return isOrganizer ? ['copy-link.js'] : []
+  return isOrganizer ? ['copy-message.js'] : []
 }
 
 /** Lets the Organizer close the Poll by choosing the Final Option on its band. */
