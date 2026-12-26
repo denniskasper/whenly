@@ -93,6 +93,16 @@ options.addEventListener('keydown', (event) => {
   event.target.blur()
 })
 
+// Saving can take a few seconds while Whenly looks up the Place, and tapping again would create
+// the Poll twice. The button works again after a while, in case the page never got through.
+let sentAt = -Infinity
+options.closest('form')?.addEventListener('submit', (event) => {
+  if (performance.now() - sentAt < 10_000) event.preventDefault()
+  else sentAt = performance.now()
+})
+// The browser may show this very page again when someone goes back to it.
+window.addEventListener('pageshow', () => (sentAt = -Infinity))
+
 // The page may have been open since yesterday.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || toDay(new Date()) === today) return

@@ -10,8 +10,8 @@ import { PASSWORD, startApp } from './helpers.ts'
 const TODAY = '2026-03-01T12:00:00Z'
 
 /** Serves Whenly on a free port and returns a way to open it on a phone of its own. */
-async function startPhones(t: TestContext) {
-  const { fetch } = startApp(t)
+async function startPhones(t: TestContext, config?: Parameters<typeof startApp>[1]) {
+  const { fetch } = startApp(t, config)
   const server = serve({ fetch, hostname: '127.0.0.1', port: 0 })
   t.after(() => server.close())
   if (!server.listening) await new Promise((resolve) => server.once('listening', resolve))
@@ -117,4 +117,36 @@ it('takes a Poll from the calendar to its Final Option on phones', { timeout: 60
   await friend.reload()
   await expect(friend.locator('.final')).toContainText('Sat 4 April')
   await expect(friend.getByRole('button', { name: /^Save/ })).toHaveCount(0)
+})
+
+it('creates one Poll when the button is tapped again while it is being saved', { timeout: 60_000 }, async (t) => {
+  // Finding the name of the Place takes a moment.
+  const newPhone = await startPhones(t, { fetch: () => new Promise((resolve) => setTimeout(() => resolve(new Response()), 1000)) })
+  const organizer = await newPhone()
+  await organizer.goto('/')
+  await organizer.getByLabel('Password').fill(PASSWORD)
+  await organizer.getByRole('button', { name: 'Sign in' }).tap()
+  await organizer.getByRole('link', { name: 'New poll' }).tap()
+  await organizer.getByLabel('Title').fill('Winter walk')
+  await organizer.getByLabel('Map link').fill('https://maps.app.goo.gl/abc')
+  const pickDays = async () => {
+    await organizer.getByRole('button', { name: 'Sat 14 March', exact: true }).tap()
+    await organizer.getByRole('button', { name: 'Sun 15 March', exact: true }).tap()
+  }
+  await pickDays()
+
+  // Playwright's own taps would wait for the next page.
+  await organizer.evaluate("const button = document.querySelector('form button.primary'); button.click(); setTimeout(() => button.click(), 300); undefined")
+  await expect(organizer.getByRole('heading', { name: 'Your poll is ready' })).toBeVisible()
+  await organizer.getByRole('link', { name: 'Go to your polls' }).tap()
+  await expect(organizer.getByRole('heading', { name: 'Winter walk' })).toHaveCount(1)
+
+  // Going back to the form doesn't leave the button dead.
+  await organizer.goBack()
+  await organizer.goBack()
+  await organizer.getByLabel('Title').fill('Summer walk')
+  await expect(organizer.getByText('Tap the days you want to propose.')).toBeVisible()
+  await pickDays()
+  await organizer.getByRole('button', { name: 'Create poll' }).tap()
+  await expect(organizer.getByRole('heading', { name: 'Your poll is ready' })).toBeVisible()
 })
