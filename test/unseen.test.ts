@@ -9,9 +9,13 @@ async function countsFor(organizer: Browser): Promise<string[]> {
 }
 
 /** What a Poll page says about its Unseen Votes. */
-async function newsFor(browser: Browser, path: string): Promise<string | undefined> {
-  const [, news] = />(Since you last looked[^<]*)</.exec(await textOf(browser.get(path))) ?? []
+function newsOn(page: string): string | undefined {
+  const [, news] = />(Since you last looked[^<]*)</.exec(page) ?? []
   return news && unescape(news)
+}
+
+async function newsFor(browser: Browser, path: string): Promise<string | undefined> {
+  return newsOn(await textOf(browser.get(path)))
 }
 
 describe('Unseen Votes in "Your polls"', () => {
@@ -26,6 +30,15 @@ describe('Unseen Votes in "Your polls"', () => {
 
     await organizer.get(path)
     assert.deepEqual(await countsFor(organizer), ['2 votes, 3'])
+  })
+
+  it('leave the Polls in their order', async (t) => {
+    const { app, organizer, vote } = await startPoll(t)
+    app.advance(1000)
+    await organizer.createPoll()
+    await vote('Kim', 'yes', 'no', 'no')
+
+    assert.deepEqual(await countsFor(organizer), ['No votes yet, 2', '1 vote (1 new), 3'])
   })
 
   it('are counted apart when they were only changed, and once per Participant', async (t) => {
@@ -115,19 +128,41 @@ describe('Unseen Votes on the Poll page', () => {
     assert.equal(await newsFor(organizer, path), undefined)
   })
 
+  it('wait for the next time when the page only says why something was not saved', async (t) => {
+    const { organizer, path, vote } = await startPoll(t)
+    const send = await organizer.openPoll(path)
+    await vote('Kim', 'yes', 'no', 'no')
+
+    const incomplete = await send('Robin', ['yes'])
+    assert.equal(incomplete.status, 422)
+    assert.equal(newsOn(await incomplete.text()), undefined)
+    await organizer.closePoll(path, 0)
+    for (const late of [await send('Robin', ['yes', 'yes', 'yes']), await organizer.post(`${path}/close`, { option: 'another' })]) {
+      assert.equal(late.status, 409)
+      assert.equal(newsOn(await late.text()), undefined)
+    }
+
+    assert.equal(await newsFor(organizer, path), 'Since you last looked: Kim voted.')
+  })
+
   it('stay unseen when friends open it, who are told nothing about them', async (t) => {
     const { app, organizer, path, vote } = await startPoll(t)
     await vote('Kim', 'yes', 'no', 'no')
 
     assert.equal(await newsFor(new Browser(app), path), undefined)
+    await organizer.closePoll(path, 0)
+    assert.equal(await newsFor(new Browser(app), path), undefined)
     assert.deepEqual(await countsFor(organizer), ['1 vote (1 new), 3'])
   })
 
   it('are forgotten when they are deleted, and deleting makes none', async (t) => {
-    const { organizer, path, vote } = await startPoll(t)
-    await vote('Kim', 'yes', 'no', 'no')
+    const { app, organizer, path, vote } = await startPoll(t)
+    const kim = new Browser(app)
+    await kim.vote(path, 'Kim', ['yes', 'no', 'no'])
     const deletion = await organizer.openVoteDeletion(path, 'Kim')
+    await kim.vote(path, 'Kim', ['no', 'no', 'no'])
     await vote('Ben', 'yes', 'no', 'no')
+    assert.deepEqual(await countsFor(organizer), ['2 votes (1 new, 1 changed), 3'])
     await deletion.confirm()
     assert.deepEqual(await countsFor(organizer), ['1 vote (1 new), 3'])
 

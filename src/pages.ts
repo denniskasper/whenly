@@ -4,7 +4,7 @@ import { formatDay, isDay } from './assets/dates.js'
 import { describeResults, describeUnanswered } from './assets/results.js'
 import { isAnswered, namesBehind, SHOWN_FIELD, shownOptions, type Option, type OptionDraft, type Poll, type PollDraft, type PollOption, type PollProblems, type PollSummary } from './polls.ts'
 import { version } from './version.ts'
-import { answerField, answersByOption, CHANGE_FIELD, type Answer, type Vote, type VoteDraft, type VoteProblems } from './votes.ts'
+import { answerField, answersByOption, CHANGE_FIELD, type Answer, type Unseen, type Vote, type VoteDraft, type VoteProblems } from './votes.ts'
 
 type Html = ReturnType<typeof html>
 
@@ -318,7 +318,7 @@ export function pollPage(poll: Poll, currentYear: number, { isOrganizer, ownVote
   return page(
     html`${isOrganizer ? BACK_TO_POLLS : ''}
 ${pollIntroduction(poll, currentYear)}
-${isOrganizer ? unseenVotes(poll) : ''}
+${isOrganizer && !problems ? unseenNotice(poll) : ''}
 ${ownVote && !problems ? savedNotice(ownVote, unanswered.filter(Boolean).length) : ''}
 ${generalProblem(problems?.haveOptionsChanged ? `The options changed while you were voting, so your ${ownVote ? 'changes aren’t' : 'vote isn’t'} saved yet.` : undefined)}
 <form method="post" action="/polls/${poll.id}" id="vote" novalidate>
@@ -341,16 +341,16 @@ function savedNotice({ name }: Vote, missingCount: number): Html {
   return html`<p class="notice" role="status">Your vote is saved, ${name}. ${advice}</p>`
 }
 
-const NAMES = new Intl.ListFormat('en-GB')
+const NAME_LIST = new Intl.ListFormat('en-GB')
 
 /** Tells the Organizer whose Votes are unseen, such as "Ben voted, Anna changed their vote." */
-function unseenVotes({ votes }: Poll): Html | '' {
-  const names = (unseen: Vote['unseen']) => votes.filter((vote) => vote.unseen === unseen).map(({ name }) => name)
+function unseenNotice({ votes }: Poll): Html | '' {
+  const names = (unseen: Unseen) => votes.filter((vote) => vote.unseen === unseen).map(({ name }) => name)
   const voted = names('new')
   const changed = names('changed')
   const news = [
-    voted.length > 0 && `${NAMES.format(voted)} voted`,
-    changed.length > 0 && `${NAMES.format(changed)} changed their ${changed.length === 1 ? 'vote' : 'votes'}`,
+    voted.length > 0 && `${NAME_LIST.format(voted)} voted`,
+    changed.length > 0 && `${NAME_LIST.format(changed)} changed their ${changed.length === 1 ? 'vote' : 'votes'}`,
   ].filter(Boolean)
   return news.length > 0 ? html`<p class="notice">Since you last looked: ${news.join(', ')}.</p>` : ''
 }
@@ -367,7 +367,7 @@ export function resultsPage(poll: Poll, currentYear: number, { isOrganizer, noti
   return page(
     html`${isOrganizer ? BACK_TO_POLLS : ''}
 ${pollIntroduction(poll, currentYear)}
-${isOrganizer ? unseenVotes(poll) : ''}
+${isOrganizer && !problem ? unseenNotice(poll) : ''}
 ${notice ? html`<p class="notice" role="status">${notice}</p>` : ''}
 ${generalProblem(problem)}
 ${optionBands(poll, currentYear)}

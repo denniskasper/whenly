@@ -114,6 +114,7 @@ describe('deleting a Poll', () => {
     await vote('Kim', 'yes', 'no', 'yes')
     const kept = await organizer.createPoll({ title: 'Summer swim' })
     await new Browser(app).vote(kept, 'Kim', ['yes', 'no'])
+    await organizer.get(kept)
 
     const { page, confirm } = await organizer.openPollDeletion(path)
     assert.match(page, /<h1>Delete “Winter walk”\?<\/h1>/)
@@ -131,7 +132,7 @@ describe('deleting a Poll', () => {
     }
     const list = await textOf(organizer.get('/'))
     assert.doesNotMatch(list, /Winter walk/)
-    assert.match(list, /Summer swim[^]*1 vote .*, 2 options/)
+    assert.match(list, /Summer swim[^]*1 vote, 2 options/)
     assert.equal((await confirm()).status, 404)
   })
 
