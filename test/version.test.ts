@@ -14,11 +14,20 @@ describe('the version', () => {
     assert.ok((await textOf(organizer.get('/'))).includes(`Whenly ${version}<`))
   })
 
-  it('is not shown to anyone else', async (t) => {
+  it('is shown on the sign-in page, also after a wrong password', async (t) => {
+    const { app } = await startPoll(t)
+    const browser = new Browser(app)
+
+    for (const page of [browser.get('/'), browser.signIn('wrong')]) {
+      assert.ok((await textOf(page)).includes(`Whenly ${version}<`))
+    }
+  })
+
+  it('is not shown to friends', async (t) => {
     const { app, path } = await startPoll(t)
     const friend = new Browser(app)
 
-    for (const page of ['/', path, '/nothing-here', '/health']) {
+    for (const page of [path, '/nothing-here', '/health']) {
       assert.ok(!(await textOf(friend.get(page))).includes(version), page)
     }
   })
