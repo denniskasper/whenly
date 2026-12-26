@@ -400,7 +400,7 @@ h1 + .problem,
 }
 
 /* The message for the chat, exactly as it would have been copied. */
-.message {
+.uncopied {
   margin-block: 0.5rem 1rem;
   padding: 0.75rem 0.875rem;
   border-radius: var(--radius);

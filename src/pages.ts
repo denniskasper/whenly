@@ -288,7 +288,7 @@ export function pollReadyPage(poll: Poll, currentYear: number): Html {
 function copyMessage(poll: Poll, currentYear: number): Html {
   return html`<button class="primary" id="copy-message" data-text="${chatText(poll, currentYear)}" data-link="/polls/${poll.id}" hidden>Copy message</button>
 <p role="status" id="copy-result"></p>
-<div class="message" id="uncopied-message" hidden></div>`
+<div class="uncopied" id="uncopied-message" hidden></div>`
 }
 
 /** What the message for the chat says above the link. */

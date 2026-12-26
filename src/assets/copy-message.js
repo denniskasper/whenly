@@ -5,7 +5,7 @@ import { element } from './element.js'
 
 const button = element('copy-message')
 const result = element('copy-result')
-const fallback = element('uncopied-message')
+const uncopied = element('uncopied-message')
 
 const link = new URL(button.dataset['link'] ?? '', location.href).href
 const message = `${button.dataset['text'] ?? ''}\n${link}`
@@ -14,8 +14,8 @@ button.hidden = false
 button.addEventListener('click', () => {
   void copy(message).then((copied) => {
     result.textContent = copied ? 'Message copied.' : 'Your browser didn’t copy the message. Select it here and copy it yourself:'
-    fallback.textContent = copied ? '' : message
-    fallback.hidden = copied
+    uncopied.textContent = copied ? '' : message
+    uncopied.hidden = copied
   })
 })
 

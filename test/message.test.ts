@@ -23,7 +23,8 @@ describe('the message for the chat', () => {
   })
 
   it('announces the Final Option once the Poll is closed, until it is reopened', async (t) => {
-    const { organizer, path } = await startPoll(t)
+    const { organizer, path, vote } = await startPoll(t)
+    await vote('Kim', 'yes', 'no', 'yes')
     const secondLine = async () => messageOn(await textOf(organizer.get(path)))?.[1]
 
     await organizer.closePoll(path, 2)
@@ -63,12 +64,16 @@ describe('the message for the chat', () => {
     const { app, organizer, path } = await startPoll(t)
     const friend = new Browser(app)
 
-    for (const change of [() => friend.vote(path, 'Kim', ['yes', 'no', 'no']), () => organizer.closePoll(path, 0)]) {
+    const check = async (state: string) => {
       const page = await textOf(friend.get(path))
-      assert.equal(messageOn(page), undefined)
-      assert.doesNotMatch(page, /copy-message|Which days work for you/)
-      await change()
+      assert.equal(messageOn(page), undefined, state)
+      assert.doesNotMatch(page, /copy-message|Which days work for you/, state)
     }
-    assert.doesNotMatch(await textOf(friend.get(path)), /copy-message|Which days work for you/)
+
+    await check('open')
+    await friend.vote(path, 'Kim', ['yes', 'no', 'no'])
+    await check('voted')
+    await organizer.closePoll(path, 0)
+    await check('closed')
   })
 })
