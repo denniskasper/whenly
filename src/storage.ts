@@ -49,6 +49,9 @@ const MIGRATIONS = [
   `ALTER TABLE option ADD COLUMN revision INTEGER NOT NULL DEFAULT 0`,
   // Empty once the Organizer has seen the Vote, which includes every Vote from before this was recorded.
   `ALTER TABLE vote ADD COLUMN unseen TEXT CHECK (unseen IN ('new', 'changed'))`,
+  // Both are empty when a Poll has no Place.
+  `ALTER TABLE poll ADD COLUMN place_name TEXT NOT NULL DEFAULT '';
+  ALTER TABLE poll ADD COLUMN place_link TEXT NOT NULL DEFAULT ''`,
 ]
 
 /** Opens the database, creating or upgrading it first. */
@@ -65,19 +68,21 @@ export function openStorage(path: string) {
   }
 
   return {
-    addPoll: ({ id, title, description, options }: PollDraft & { id: string }, createdAt: number): void => {
+    addPoll: ({ id, title, description, place, options }: PollDraft & { id: string }, createdAt: number): void => {
       inTransaction(database, () => {
         database
-          .prepare('INSERT INTO poll (id, title, description, created_at) VALUES (?, ?, ?, ?)')
-          .run(id, title, description, createdAt)
+          .prepare('INSERT INTO poll (id, title, description, place_name, place_link, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(id, title, description, place.name, place.link, createdAt)
         for (const option of options) addOption(database, id, option)
       })
     },
 
-    /** Replaces the title, description and Options. An Option that is left out is deleted with its Answers. */
-    changePoll: (pollId: string, { title, description, options }: PollDraft): void => {
+    /** Replaces the title, description, Place and Options. An Option that is left out is deleted with its Answers. */
+    changePoll: (pollId: string, { title, description, place, options }: PollDraft): void => {
       inTransaction(database, () => {
-        database.prepare('UPDATE poll SET title = ?, description = ? WHERE id = ?').run(title, description, pollId)
+        database
+          .prepare('UPDATE poll SET title = ?, description = ?, place_name = ?, place_link = ? WHERE id = ?')
+          .run(title, description, place.name, place.link, pollId)
         const kept = new Set(options.map(({ id }) => id))
         const deleteOption = database.prepare('DELETE FROM option WHERE id = ?')
         for (const { id } of database.prepare('SELECT id FROM option WHERE poll_id = ?').all(pollId)) {
@@ -95,7 +100,7 @@ export function openStorage(path: string) {
     },
 
     findPoll: (id: string): Poll | undefined => {
-      const poll = database.prepare('SELECT title, description, final_option_id FROM poll WHERE id = ?').get(id)
+      const poll = database.prepare('SELECT title, description, place_name, place_link, final_option_id FROM poll WHERE id = ?').get(id)
       if (!poll) return undefined
       const options = database
         .prepare('SELECT id, day, note, revision FROM option WHERE poll_id = ? ORDER BY day, id')
@@ -105,6 +110,7 @@ export function openStorage(path: string) {
         id,
         title: String(poll['title']),
         description: String(poll['description']),
+        place: { name: String(poll['place_name']), link: String(poll['place_link']) },
         options,
         finalOption: options.find(({ id }) => id === poll['final_option_id']),
         votes: findVotes(database, id),

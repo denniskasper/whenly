@@ -1,6 +1,6 @@
 # Whenly
 
-A small, self-hosted way to find a date with friends. Create a poll with a few days, share the link, and everyone says which ones work. Friends need no account or password.
+A small, self-hosted way to find a date with friends. Create a poll with a few days, add a place if you like, share the link, and everyone says which ones work. Friends need no account or password.
 
 You create, edit, close and delete polls. Friends vote and can change their vote later from the same browser. If someone switches phones, delete their vote and they can vote again. "Your polls" shows which polls have new or changed votes since you last opened them. Once you've closed a poll by picking the final option, everyone can add it to their calendar.
 

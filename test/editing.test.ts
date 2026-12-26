@@ -280,7 +280,7 @@ describe('the Options of a Closed Poll', () => {
       const response = await send({ title: 'New title', options })
       assert.equal(response.status, 409)
       const refused = await response.text()
-      assert.match(refused, /This poll was closed in the meantime, so its options can’t change\./)
+      assert.match(refused, /This poll was closed in the meantime, so its options can’t change\. You can still save everything else\./)
       assert.equal(editEntryOn(refused).title, 'New title')
     }
     await organizer.reopenPoll(path)

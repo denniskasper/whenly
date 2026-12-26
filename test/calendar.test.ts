@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it, type TestContext } from 'node:test'
-import { Browser, calendarLinkOn, finalSectionOn, SECOND, startApp, startPoll, textOf, type OptionEntry } from './helpers.ts'
+import { Browser, calendarLinkOn, finalSectionOn, SECOND, startApp, startPoll, textOf } from './helpers.ts'
 
 type Property = [name: string, value: string]
 
@@ -32,7 +32,7 @@ function readText(value: string): string {
 }
 
 /** Creates a Poll, closes it with its first Option and returns its calendar file. */
-async function fileFor(t: TestContext, entry: { title?: string; description?: string; options?: OptionEntry[] }) {
+async function fileFor(t: TestContext, entry: Parameters<Browser['createPoll']>[0]) {
   const organizer = new Browser(startApp(t))
   await organizer.signIn()
   const path = await organizer.createPoll(entry)
@@ -134,6 +134,24 @@ describe('the calendar entry', () => {
     assert.equal(valueOf(file, 'SUMMARY'), 'Winter walk')
     assert.equal(valueOf(file, 'DESCRIPTION'), undefined)
   })
+
+  const link = 'https://maps.app.goo.gl/a,b;c?x=1'
+  const places: [string, { description?: string; place?: string; mapLink?: string }, { location: string | undefined; description: string | undefined }][] = [
+    ['a name and a link', { description: 'Bring tea', place: 'Zoo, Berlin; gate 1', mapLink: link }, { location: 'Zoo, Berlin; gate 1', description: `Bring tea\n${link}` }],
+    ['only a name', { description: 'Bring tea', place: 'Zoo' }, { location: 'Zoo', description: 'Bring tea' }],
+    ['only a link and no description', { mapLink: link }, { location: undefined, description: link }],
+  ]
+  for (const [name, entry, expected] of places) {
+    it(`has the Place with ${name}`, async (t) => {
+      const file = await fileFor(t, entry)
+      const read = (property: string) => {
+        const value = valueOf(file, property)
+        return value === undefined ? undefined : readText(value)
+      }
+
+      assert.deepEqual({ location: read('LOCATION'), description: read('DESCRIPTION') }, expected)
+    })
+  }
 
   const texts: [string, { title: string; note: string; description: string }][] = [
     ['special characters', { title: 'Tea; cake, \\n and C:\\new', note: 'a\\,b;c "d"', description: 'One: 1\n\nTwo, 2;\n\\' }],
