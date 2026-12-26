@@ -114,7 +114,7 @@ describe('an edit with a problem', () => {
       [{ title: '' }, /Enter a title/],
       [{ title: 'New title', options: [first!] }, /Add at least 2 options/],
       [{ title: 'New title', options: [...entry.options, ...many] }, /at most 30 options, and this one has 31/],
-      [{ title: 'New title', options: [first!, second!, newOption('2026-03-14', 'brunch')] }, /same day and note/],
+      [{ title: 'New title', options: [first!, second!, newOption('2026-03-14', 'brunch')] }, /same day, start time and note/],
       [{ title: 'New title', options: [first!, second!, { ...third!, note: 'x'.repeat(61) }] }, /Shorten this note/],
       [{ title: 'New title', options: [first!, second!, { ...third!, day: '' }] }, /Choose a day/],
     ]
@@ -153,7 +153,7 @@ describe('an answered Option', () => {
       const response = await send({ title: 'New title', options: [{ ...first!, ...change }, ...others] })
       assert.equal(response.status, 422)
       const page = await response.text()
-      assert.match(page, /Someone answered this option in the meantime, so its day and note can’t change anymore\./)
+      assert.match(page, /Someone answered this option in the meantime, so it can only be removed now\./)
       assert.deepEqual(editEntryOn(page), { ...entry, title: 'New title' })
     }
     const page = await textOf(organizer.get(path))

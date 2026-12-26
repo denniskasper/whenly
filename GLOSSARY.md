@@ -13,11 +13,15 @@ A question to a group of friends about when something should happen, made up of 
 _Avoid_: Event, survey, meeting
 
 **Option**:
-One proposed day in a **Poll**, with an optional **Note**. The same day can be proposed more than once with different **Notes**.
+One proposed day in a **Poll**, with an optional **Start Time** and an optional **Note**. The same day can be proposed more than once if either of them differs.
 _Avoid_: Slot, time slot, date (when the **Option** is meant)
 
+**Start Time**:
+The time of day at which an **Option** would begin. It says nothing about how long it lasts, and it is the time on the clock wherever people meet.
+_Avoid_: Time (alone), hour, duration, end time
+
 **Note**:
-Free text on an **Option**, such as "from 19:00" or "brunch". It is for people to read and carries no meaning for Whenly.
+Free text on an **Option**, such as "brunch" or "if it stays dry". It is for people to read and carries no meaning for Whenly.
 _Avoid_: Time, comment
 
 **Place**:

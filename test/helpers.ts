@@ -40,7 +40,7 @@ export function startApp(t: TestContext, overrides: Partial<AppConfig> = {}) {
   }
 }
 
-export type OptionEntry = [day: string, note: string]
+export type OptionEntry = [day: string, note: string, startTime?: string]
 
 type PollEntry = { title?: string; description?: string; place?: string; mapLink?: string; options?: OptionEntry[] }
 
@@ -93,7 +93,7 @@ export class Browser {
     return this.post('/sign-in', { password })
   }
 
-  /** Fills in the New poll form. Options are pairs of a day and a Note. */
+  /** Fills in the New poll form. Options are a day and a Note, and optionally a Start Time. */
   submitPoll({ title = 'Winter walk', description = '', place = '', mapLink = '', options = TWO_OPTIONS }: PollEntry = {}) {
     const fields: [string, string][] = [
       ['title', title],
@@ -101,7 +101,7 @@ export class Browser {
       ['place', place],
       ['map-link', mapLink],
     ]
-    for (const [day, note] of options) fields.push(['day', day], ['note', note])
+    for (const [day, note, startTime = ''] of options) fields.push(['day', day], ['start-time', startTime], ['note', note])
     return this.post('/polls/new', fields)
   }
 
@@ -201,7 +201,7 @@ export class Browser {
   }
 }
 
-type EditOption = { id: string; day: string; note: string }
+type EditOption = { id: string; day: string; startTime?: string; note: string }
 
 /** What the Edit poll page holds. */
 export type EditEntry = {
@@ -215,28 +215,31 @@ export type EditEntry = {
 }
 
 /** An Option added on the Edit poll page. */
-export function newOption(day: string, note = ''): EditOption {
-  return { id: '', day, note }
+export function newOption(day: string, note = '', startTime = ''): EditOption {
+  return { id: '', day, startTime, note }
 }
 
 /** Reads everything that the Edit poll page, or the page that asks for confirmation, would send. */
 export function editEntryOn(page: string): EditEntry {
   const [content = ''] = page.split('<template')
-  const fields: [string, string][] = [...content.matchAll(/<input([^>]*)>/g)].map(([, attributes = '']) => [
-    / name="([^"]*)"/.exec(attributes)?.[1] ?? '',
-    unescape(/ value="([^"]*)"/.exec(attributes)?.[1] ?? ''),
+  const controls: [string, string][] = [...content.matchAll(/<input([^>]*)>|<select([^>]*)>(.*?)<\/select>/gs)].map(([, input, select = '', choices = '']) => [
+    / name="([^"]*)"/.exec(input ?? select)?.[1] ?? '',
+    unescape((input === undefined ? /<option value="([^"]*)" selected>/ : / value="([^"]*)"/).exec(input ?? choices)?.[1] ?? ''),
   ])
+  // Browsers only send what has a name.
+  const fields = controls.filter(([name]) => name !== '')
   const [, description] = /<textarea[^>]*>([^<]*)</.exec(content) ?? []
   const values = (name: string) => fields.filter(([field]) => field === name).map(([, value]) => value)
   const days = values('day')
+  const startTimes = values('start-time')
   const notes = values('note')
   return {
     title: values('title')[0] ?? '',
     description: description === undefined ? (values('description')[0] ?? '') : unescape(description),
     place: values('place')[0] ?? '',
     mapLink: values('map-link')[0] ?? '',
-    options: values('option').map((id, index) => ({ id, day: days[index] ?? '', note: notes[index] ?? '' })),
-    others: fields.filter(([name]) => !['title', 'description', 'place', 'map-link', 'option', 'day', 'note'].includes(name)),
+    options: values('option').map((id, index) => ({ id, day: days[index] ?? '', startTime: startTimes[index] ?? '', note: notes[index] ?? '' })),
+    others: fields.filter(([name]) => !['title', 'description', 'place', 'map-link', 'option', 'day', 'start-time', 'note'].includes(name)),
   }
 }
 
@@ -246,7 +249,7 @@ export function editFields({ title, description, place, mapLink, options, others
     ['description', description],
     ['place', place],
     ['map-link', mapLink],
-    ...options.flatMap(({ id, day, note }): [string, string][] => [['option', id], ['day', day], ['note', note]]),
+    ...options.flatMap(({ id, day, startTime = '', note }): [string, string][] => [['option', id], ['day', day], ['start-time', startTime], ['note', note]]),
     ...others,
   ]
 }

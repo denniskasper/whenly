@@ -11,7 +11,7 @@ const LONGEST_LINE_BYTES = 75
  * shared, so it says nothing about the Votes and doesn't lead back to the Poll.
  */
 export function calendarFile({ id, title, description, place }: Poll, finalOption: PollOption, now: number): string {
-  const { day, note } = finalOption
+  const { day, startTime, note } = finalOption
   // Calendars search for a location by its name, which can miss the spot that the link leads to.
   const details = [description, place.link].filter(Boolean).join('\n')
   const lines = [
@@ -21,10 +21,12 @@ export function calendarFile({ id, title, description, place }: Poll, finalOptio
     'BEGIN:VEVENT',
     `UID:${entryId(id, finalOption)}`,
     `DTSTAMP:${compact(new Date(now).toISOString().slice(0, 19))}Z`,
-    // Days without a time zone, so it's the same day everywhere. The end is the first day after it.
-    `DTSTART;VALUE=DATE:${compact(day)}`,
-    `DTEND;VALUE=DATE:${compact(dayAfter(day))}`,
-    // Otherwise calendars show the whole day as busy, even for a dinner "from 19:00".
+    // Without a time zone, so it's the same day and time everywhere.
+    ...(startTime
+      ? [`DTSTART:${compact(`${day}T${startTime}:00`)}`]
+      // The end is the first day after it.
+      : [`DTSTART;VALUE=DATE:${compact(day)}`, `DTEND;VALUE=DATE:${compact(dayAfter(day))}`]),
+    // Otherwise calendars show the whole day as busy when there is no Start Time, even for a dinner.
     'TRANSP:TRANSPARENT',
     `SUMMARY:${escapeText(note ? `${title}, ${note}` : title)}`,
     ...(place.name ? [`LOCATION:${escapeText(place.name)}`] : []),
