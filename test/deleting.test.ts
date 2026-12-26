@@ -131,7 +131,7 @@ describe('deleting a Poll', () => {
     }
     const list = await textOf(organizer.get('/'))
     assert.doesNotMatch(list, /Winter walk/)
-    assert.match(list, /Summer swim[^]*1 vote, 2 options/)
+    assert.match(list, /Summer swim[^]*1 vote .*, 2 options/)
     assert.equal((await confirm()).status, 404)
   })
 

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { Option, Poll, PollDraft, PollSummary } from './polls.ts'
-import { nameKey, type Answer, type Vote, type VoteDraft } from './votes.ts'
+import { nameKey, type Vote, type VoteDraft } from './votes.ts'
 
 /**
  * Each entry upgrades the schema by one version. Entries that have been released never change,
@@ -47,6 +47,8 @@ const MIGRATIONS = [
   `ALTER TABLE poll ADD COLUMN final_option_id INTEGER REFERENCES option (id)`,
   // Goes up whenever the day or Note changes.
   `ALTER TABLE option ADD COLUMN revision INTEGER NOT NULL DEFAULT 0`,
+  // Empty once the Organizer has seen the Vote, which includes every Vote from before this was recorded.
+  `ALTER TABLE vote ADD COLUMN unseen TEXT CHECK (unseen IN ('new', 'changed'))`,
 ]
 
 /** Opens the database, creating or upgrading it first. */
@@ -117,24 +119,34 @@ export function openStorage(path: string) {
       database.prepare('UPDATE poll SET final_option_id = NULL WHERE id = ?').run(id)
     },
 
-    addVote: (pollId: string, { name, answers }: VoteDraft, secretHash: string, createdAt: number): void => {
+    addVote: (pollId: string, { name, answers }: VoteDraft, secretHash: string, createdAt: number, { isSeen }: { isSeen: boolean }): void => {
       inTransaction(database, () => {
         const { lastInsertRowid } = database
-          .prepare('INSERT INTO vote (poll_id, name, name_key, secret_hash, created_at) VALUES (?, ?, ?, ?, ?)')
-          .run(pollId, name, nameKey(name), secretHash, createdAt)
+          .prepare('INSERT INTO vote (poll_id, name, name_key, secret_hash, created_at, unseen) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(pollId, name, nameKey(name), secretHash, createdAt, isSeen ? null : 'new')
         addAnswers(database, lastInsertRowid, answers)
       })
     },
 
     /** Replaces the name and Answers of an existing Vote. */
-    changeVote: (voteId: number, { name, answers }: VoteDraft, changedAt: number): void => {
+    changeVote: (voteId: number, { name, answers }: VoteDraft, changedAt: number, { isSeen }: { isSeen: boolean }): void => {
       inTransaction(database, () => {
+        // One that was cast and then changed before the Organizer looked is still new.
         database
-          .prepare('UPDATE vote SET name = ?, name_key = ?, changed_at = ? WHERE id = ?')
-          .run(name, nameKey(name), changedAt, voteId)
+          .prepare(
+            `UPDATE vote SET name = :name, name_key = :nameKey, changed_at = :changedAt,
+              unseen = CASE WHEN :isSeen THEN NULL ELSE coalesce(unseen, 'changed') END
+            WHERE id = :voteId`,
+          )
+          .run({ name, nameKey: nameKey(name), changedAt, isSeen: Number(isSeen), voteId })
         database.prepare('DELETE FROM answer WHERE vote_id = ?').run(voteId)
         addAnswers(database, voteId, answers)
       })
+    },
+
+    /** Marks all Votes that the Poll has now as seen by the Organizer. */
+    markVotesSeen: (pollId: string): void => {
+      database.prepare('UPDATE vote SET unseen = NULL WHERE poll_id = ? AND unseen IS NOT NULL').run(pollId)
     },
 
     /** Its Options, Votes and Answers go with it. */
@@ -153,16 +165,20 @@ export function openStorage(path: string) {
         .prepare(
           `SELECT poll.id, title, day, note,
             (SELECT count(*) FROM option WHERE poll_id = poll.id) AS options,
-            (SELECT count(*) FROM vote WHERE poll_id = poll.id) AS votes
+            (SELECT count(*) FROM vote WHERE poll_id = poll.id) AS votes,
+            (SELECT count(*) FROM vote WHERE poll_id = poll.id AND unseen = 'new') AS new_votes,
+            (SELECT count(*) FROM vote WHERE poll_id = poll.id AND unseen = 'changed') AS changed_votes
           FROM poll LEFT JOIN option ON option.id = final_option_id
           ORDER BY created_at DESC, poll.rowid DESC`,
         )
         .all()
-        .map(({ id, title, day, note, options, votes }) => ({
+        .map(({ id, title, day, note, options, votes, new_votes, changed_votes }) => ({
           id: String(id),
           title: String(title),
           optionCount: Number(options),
           voteCount: Number(votes),
+          newVoteCount: Number(new_votes),
+          changedVoteCount: Number(changed_votes),
           finalOption: day === null ? undefined : { day: String(day), note: String(note) },
         })),
 
@@ -194,11 +210,17 @@ function addAnswers(database: DatabaseSync, voteId: number | bigint, answers: Vo
 function findVotes(database: DatabaseSync, pollId: string): Vote[] {
   const votes = new Map(
     database
-      .prepare('SELECT id, name, secret_hash FROM vote WHERE poll_id = ? ORDER BY id')
+      .prepare('SELECT id, name, secret_hash, unseen FROM vote WHERE poll_id = ? ORDER BY id')
       .all(pollId)
-      .map(({ id, name, secret_hash }) => [
+      .map(({ id, name, secret_hash, unseen }): [unknown, Vote] => [
         id,
-        { id: Number(id), name: String(name), secretHash: String(secret_hash), answers: new Map<number, Answer>() },
+        {
+          id: Number(id),
+          name: String(name),
+          secretHash: String(secret_hash),
+          unseen: unseen === 'new' || unseen === 'changed' ? unseen : undefined,
+          answers: new Map(),
+        },
       ]),
   )
   const answers = database

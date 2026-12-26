@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import { Browser, startPoll, textOf, unescape } from './helpers.ts'
+
+/** What "Your polls" says about each Poll's Votes and Options, from top to bottom. */
+async function countsFor(organizer: Browser): Promise<string[]> {
+  const page = await textOf(organizer.get('/'))
+  return [...page.matchAll(/<p>(.*) options<\/p>/g)].map(([, text = '']) => text.replaceAll(/<[^>]*>/g, ''))
+}
+
+/** What a Poll page says about its Unseen Votes. */
+async function newsFor(browser: Browser, path: string): Promise<string | undefined> {
+  const [, news] = />(Since you last looked[^<]*)</.exec(await textOf(browser.get(path))) ?? []
+  return news && unescape(news)
+}
+
+describe('Unseen Votes in "Your polls"', () => {
+  it('are counted until the Organizer opens the Poll', async (t) => {
+    const { organizer, path, vote } = await startPoll(t)
+    assert.deepEqual(await countsFor(organizer), ['No votes yet, 3'])
+
+    await vote('Kim', 'yes', 'no', 'no')
+    await vote('Ben', 'yes', 'yes', 'no')
+    assert.deepEqual(await countsFor(organizer), ['2 votes (2 new), 3'])
+    assert.deepEqual(await countsFor(organizer), ['2 votes (2 new), 3'], 'opening the list marks nothing as seen')
+
+    await organizer.get(path)
+    assert.deepEqual(await countsFor(organizer), ['2 votes, 3'])
+  })
+
+  it('are counted apart when they were only changed, and once per Participant', async (t) => {
+    const { app, organizer, path } = await startPoll(t)
+    const [anna, ben] = [new Browser(app), new Browser(app)]
+    await anna.vote(path, 'Anna', ['yes', 'yes', 'yes'])
+    await organizer.get(path)
+
+    await anna.vote(path, 'Anna', ['no', 'yes', 'yes'])
+    await anna.vote(path, 'Anna B.', ['no', 'no', 'yes'])
+    assert.deepEqual(await countsFor(organizer), ['1 vote (1 changed), 3'])
+
+    await ben.vote(path, 'Ben', ['yes', 'yes', 'yes'])
+    await ben.vote(path, 'Ben', ['yes', 'yes', 'no'])
+    assert.deepEqual(await countsFor(organizer), ['2 votes (1 new, 1 changed), 3'])
+  })
+
+  it('never include what the Organizer cast or changed while signed in', async (t) => {
+    const { app, organizer, path, vote } = await startPoll(t)
+    const page = await organizer.openPoll(path)
+    await vote('Kim', 'yes', 'no', 'no')
+
+    // The answer to saving isn't followed yet, so the page hasn't shown Kim's Vote.
+    await page('Robin', ['yes', 'yes', 'yes'])
+    assert.deepEqual(await countsFor(organizer), ['2 votes (1 new), 3'])
+
+    await organizer.vote(path, 'Robin', ['no', 'yes', 'yes'])
+    assert.deepEqual(await countsFor(organizer), ['2 votes, 3'])
+
+    const signedOut = new Browser(app)
+    await signedOut.vote(path, 'Alex', ['yes', 'yes', 'yes'])
+    assert.deepEqual(await countsFor(organizer), ['3 votes (1 new), 3'])
+  })
+
+  it('stop being unseen when the Organizer changes them', async (t) => {
+    const { app, organizer, path } = await startPoll(t)
+    const phone = new Browser(app)
+    const send = await phone.openPoll(path)
+    await send('Robin', ['yes', 'yes', 'yes'])
+    const change = await phone.openPoll(path)
+    assert.deepEqual(await countsFor(organizer), ['1 vote (1 new), 3'])
+
+    await phone.signIn()
+    await change('Robin', ['no', 'yes', 'yes'])
+    assert.deepEqual(await countsFor(organizer), ['1 vote, 3'])
+  })
+})
+
+describe('Unseen Votes on the Poll page', () => {
+  it('are named once, the next time the Organizer opens it on any device', async (t) => {
+    const { app, organizer, path, vote } = await startPoll(t)
+    const anna = new Browser(app)
+    await anna.vote(path, 'Anna', ['yes', 'yes', 'yes'])
+    assert.equal(await newsFor(organizer, path), 'Since you last looked: Anna voted.')
+
+    await vote('Ben', 'yes', 'no', 'no')
+    await anna.vote(path, 'Anna', ['no', 'yes', 'yes'])
+    const laptop = new Browser(app)
+    await laptop.signIn()
+    assert.equal(await newsFor(laptop, path), 'Since you last looked: Ben voted, Anna changed their vote.')
+    assert.equal(await newsFor(laptop, path), undefined)
+    assert.equal(await newsFor(organizer, path), undefined)
+    assert.deepEqual(await countsFor(organizer), ['2 votes, 3'])
+  })
+
+  it('are listed together when there are several', async (t) => {
+    const { app, organizer, path, vote } = await startPoll(t)
+    const [anna, ben] = [new Browser(app), new Browser(app)]
+    await anna.vote(path, 'Anna', ['yes', 'yes', 'yes'])
+    await ben.vote(path, 'Ben', ['yes', 'yes', 'yes'])
+    await organizer.get(path)
+
+    await anna.vote(path, 'Anna', ['no', 'yes', 'yes'])
+    await ben.vote(path, 'Ben', ['no', 'yes', 'yes'])
+    assert.equal(await newsFor(organizer, path), 'Since you last looked: Anna and Ben changed their votes.')
+
+    for (const name of ['Kim', 'Alex', '<b>Jo</b>']) await vote(name, 'yes', 'yes', 'yes')
+    assert.equal(await newsFor(organizer, path), 'Since you last looked: Kim, Alex and <b>Jo</b> voted.')
+  })
+
+  it('are named on a Closed Poll too', async (t) => {
+    const { organizer, path, vote } = await startPoll(t)
+    await vote('Kim', 'yes', 'no', 'no')
+    await organizer.closePoll(path, 0)
+
+    assert.equal(await newsFor(organizer, path), 'Since you last looked: Kim voted.')
+    assert.equal(await newsFor(organizer, path), undefined)
+  })
+
+  it('stay unseen when friends open it, who are told nothing about them', async (t) => {
+    const { app, organizer, path, vote } = await startPoll(t)
+    await vote('Kim', 'yes', 'no', 'no')
+
+    assert.equal(await newsFor(new Browser(app), path), undefined)
+    assert.deepEqual(await countsFor(organizer), ['1 vote (1 new), 3'])
+  })
+
+  it('are forgotten when they are deleted, and deleting makes none', async (t) => {
+    const { organizer, path, vote } = await startPoll(t)
+    await vote('Kim', 'yes', 'no', 'no')
+    const deletion = await organizer.openVoteDeletion(path, 'Kim')
+    await vote('Ben', 'yes', 'no', 'no')
+    await deletion.confirm()
+    assert.deepEqual(await countsFor(organizer), ['1 vote (1 new), 3'])
+
+    const { confirm } = await organizer.openVoteDeletion(path, 'Ben')
+    await confirm()
+    assert.deepEqual(await countsFor(organizer), ['No votes yet, 3'])
+  })
+})

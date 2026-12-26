@@ -17,6 +17,8 @@ export type Vote = VoteDraft & {
   id: number
   /** Of the secret that only the browser that cast the Vote has. */
   secretHash: string
+  /** Whether it was cast or only changed since the Organizer last opened the Poll. Missing once they have seen it. */
+  unseen: 'new' | 'changed' | undefined
 }
 
 /** Two names with the same key count as the same name. */

@@ -100,12 +100,13 @@ ${polls.length > 0 ? polls.map((poll) => pollBand(poll, currentYear)) : html`<p 
 <p class="version">Whenly ${version}</p>`)
 }
 
-function pollBand({ id, title, optionCount, voteCount, finalOption }: PollSummary, currentYear: number): Html {
+function pollBand({ id, title, optionCount, voteCount, newVoteCount, changedVoteCount, finalOption }: PollSummary, currentYear: number): Html {
   const votes = voteCount === 0 ? 'No votes yet' : countVotes(voteCount)
+  const unseen = [newVoteCount > 0 && `${newVoteCount} new`, changedVoteCount > 0 && `${changedVoteCount} changed`].filter(Boolean).join(', ')
   return html`<a class="band" href="/polls/${id}">
 <h2>${title}</h2>
 ${finalOption ? html`<p>Final option: ${describeOption(finalOption, currentYear)}</p>` : ''}
-<p>${votes}, ${optionCount} options</p>
+<p>${votes}${unseen ? html` <span class="unseen">(${unseen})</span>` : ''}, ${optionCount} options</p>
 </a>
 `
 }
@@ -317,6 +318,7 @@ export function pollPage(poll: Poll, currentYear: number, { isOrganizer, ownVote
   return page(
     html`${isOrganizer ? BACK_TO_POLLS : ''}
 ${pollIntroduction(poll, currentYear)}
+${isOrganizer ? unseenVotes(poll) : ''}
 ${ownVote && !problems ? savedNotice(ownVote, unanswered.filter(Boolean).length) : ''}
 ${generalProblem(problems?.haveOptionsChanged ? `The options changed while you were voting, so your ${ownVote ? 'changes aren’t' : 'vote isn’t'} saved yet.` : undefined)}
 <form method="post" action="/polls/${poll.id}" id="vote" novalidate>
@@ -339,6 +341,20 @@ function savedNotice({ name }: Vote, missingCount: number): Html {
   return html`<p class="notice" role="status">Your vote is saved, ${name}. ${advice}</p>`
 }
 
+const NAMES = new Intl.ListFormat('en-GB')
+
+/** Tells the Organizer whose Votes are unseen, such as "Ben voted, Anna changed their vote." */
+function unseenVotes({ votes }: Poll): Html | '' {
+  const names = (unseen: Vote['unseen']) => votes.filter((vote) => vote.unseen === unseen).map(({ name }) => name)
+  const voted = names('new')
+  const changed = names('changed')
+  const news = [
+    voted.length > 0 && `${NAMES.format(voted)} voted`,
+    changed.length > 0 && `${NAMES.format(changed)} changed their ${changed.length === 1 ? 'vote' : 'votes'}`,
+  ].filter(Boolean)
+  return news.length > 0 ? html`<p class="notice">Since you last looked: ${news.join(', ')}.</p>` : ''
+}
+
 type Results = Viewer & {
   /** Why this browser can't vote. */
   notice?: string
@@ -351,6 +367,7 @@ export function resultsPage(poll: Poll, currentYear: number, { isOrganizer, noti
   return page(
     html`${isOrganizer ? BACK_TO_POLLS : ''}
 ${pollIntroduction(poll, currentYear)}
+${isOrganizer ? unseenVotes(poll) : ''}
 ${notice ? html`<p class="notice" role="status">${notice}</p>` : ''}
 ${generalProblem(problem)}
 ${optionBands(poll, currentYear)}

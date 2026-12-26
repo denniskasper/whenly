@@ -107,6 +107,8 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
     const isOrganizer = await organizer.isSignedIn(c)
     const poll = storage.findPoll(c.req.param('id'))
     if (!poll) return c.html(missingPollPage(), 404)
+    // Nothing waited since reading the Poll, so these are exactly the Votes that the page shows.
+    if (isOrganizer) storage.markVotesSeen(poll.id)
     if (poll.finalOption) return c.html(resultsPage(poll, currentYear(), { isOrganizer }))
     const ownVote = findOwnVote(c, poll)
     if (ownVote) return c.html(pollPage(poll, currentYear(), { isOrganizer, ownVote }))
@@ -135,8 +137,8 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
     if (problems) return c.html(pollPage(poll, currentYear(), { isOrganizer, ownVote, draft, problems }), 422)
     const { secret, secretHash } = newSecret()
     try {
-      if (ownVote) storage.changeVote(ownVote.id, draft, now())
-      else storage.addVote(poll.id, draft, secretHash, now())
+      if (ownVote) storage.changeVote(ownVote.id, draft, now(), { isSeen: isOrganizer })
+      else storage.addVote(poll.id, draft, secretHash, now(), { isSeen: isOrganizer })
     } catch (error) {
       console.error(error)
       const failure = { general: `Your ${ownVote ? 'changes' : 'vote'} couldn’t be saved. Try again.` }
