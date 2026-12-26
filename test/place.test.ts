@@ -198,6 +198,28 @@ describe('the name of a Place entered only as a link', () => {
     assert.equal((await organizer.openEdit(path)).entry.place, 'Pura Vida Almerimar')
   })
 
+  it('never ends up with another link that replaced a wrong one before saving', async (t) => {
+    const { organizer, shown } = await startWithForwards(t, { [SHORT]: NAMED })
+    const path = await organizer.createPoll()
+
+    const { send } = await organizer.openEdit(path)
+    for (const returned of [await organizer.submitPoll({ title: '', mapLink: SHORT }), await send({ title: '', mapLink: SHORT })]) {
+      assert.equal(returned.status, 422)
+      const { place, mapLink } = editEntryOn(await returned.text())
+      assert.deepEqual([place, mapLink], ['', SHORT])
+    }
+    await organizer.editPoll(path, () => ({ mapLink: SHORT }))
+    assert.equal(await shown(path), 'Pura Vida Almerimar')
+  })
+
+  for (const nameless of ['place/@36.7,-2.8,15z', 'place/?q=place_id:ChIJabc', '?q=loc:36.7,-2.8']) {
+    it(`is not made up from what isn’t one: ${nameless}`, async (t) => {
+      const { organizer, shown } = await startWithForwards(t, {})
+
+      assert.equal(await shown(await organizer.createPoll({ mapLink: `https://www.google.com/maps/${nameless}` })), 'Open map')
+    })
+  }
+
   it('is found when the Poll is edited, and can be replaced', async (t) => {
     const { organizer, asked, shown } = await startWithForwards(t, { [SHORT]: NAMED })
     const path = await organizer.createPoll()
@@ -285,6 +307,9 @@ describe('the name of a Place entered only as a link', () => {
     answer()
     const page = await textOf(edit)
     assert.match(page, /Remove this option\?/)
-    assert.equal(editEntryOn(page).place, 'Pura Vida Almerimar')
+
+    // The question carries the link along, so the name is found once more when it is confirmed.
+    assert.equal((await organizer.post(`${path}/edit`, editFields(editEntryOn(page)))).status, 303)
+    assert.equal(placesOn(await textOf(organizer.get(path)))[0]?.text, 'Pura Vida Almerimar')
   })
 })

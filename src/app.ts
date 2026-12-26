@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { findAsset, findInstallFile } from './assets.ts'
 import { calendarFile } from './calendar.ts'
-import { texts, type FormFields } from './form.ts'
+import { texts } from './form.ts'
 import { findPlaceName } from './maps.ts'
 import { createOrganizer } from './organizer.ts'
 import {
@@ -49,9 +49,11 @@ export function createApp({ password, databasePath, now = Date.now, fetch = glob
   const app = new Hono()
   const currentYear = () => new Date(now()).getFullYear()
 
-  /** The Place in a form. One that only has a link gets the name that the link leads to, if there is one. */
-  const readNamedPlace = async (fields: FormFields): Promise<Place> => {
-    const place = readPlace(fields)
+  /**
+   * Gives a Place that only has a link the name that the link leads to, if there is one. It's for
+   * saving only: in a form that comes back, the name would stay when the link is corrected.
+   */
+  const withFoundName = async (place: Place): Promise<Place> => {
     const found = place.name === '' && place.link !== '' ? await findPlaceName(place.link, fetch) : undefined
     return found && isPlaceName(found) ? { ...place, name: found } : place
   }
@@ -100,11 +102,11 @@ export function createApp({ password, databasePath, now = Date.now, fetch = glob
   app.post('/polls/new', async (c) => {
     if (!(await organizer.isSignedIn(c))) return c.html(signedOutPage('create the poll again'), 403)
     const fields = await c.req.parseBody({ all: true })
-    const draft = { ...readPollDraft(fields), place: await readNamedPlace(fields) }
+    const draft = readPollDraft(fields)
     const problems = findProblems(draft)
     if (problems) return c.html(newPollPage(currentYear(), draft, problems), 422)
     const id = newPollId()
-    storage.addPoll({ id, ...draft }, now())
+    storage.addPoll({ id, ...draft, place: await withFoundName(draft.place) }, now())
     return c.redirect(`/polls/${id}/ready`, 303)
   })
 
@@ -181,11 +183,11 @@ export function createApp({ password, databasePath, now = Date.now, fetch = glob
   app.post('/polls/:id/edit', async (c) => {
     if (!(await organizer.isSignedIn(c))) return c.html(signedOutPage('edit the poll again'), 403)
     const fields = await c.req.parseBody({ all: true })
-    const place = await readNamedPlace(fields)
+    const place = await withFoundName(readPlace(fields))
     // From here on nothing waits, so no Answer can come in between checking and saving.
     const poll = storage.findPoll(c.req.param('id'))
     if (!poll) return c.html(missingPollPage(), 404)
-    const entered = { ...readPollDraft(fields, poll.options), place }
+    const entered = readPollDraft(fields, poll.options)
     if (changesOptions(entered, poll) && (poll.finalOption || isOutdated(fields, poll))) {
       const general = poll.finalOption
         ? 'This poll was closed in the meantime, so its options can’t change. You can still save everything else.'
@@ -200,7 +202,7 @@ export function createApp({ password, databasePath, now = Date.now, fetch = glob
     if (problems) return c.html(editPollPage(poll, currentYear(), draft, problems), 422)
     const confirmed = texts(fields[CONFIRMED_FIELD])
     if (removals.some((option) => !confirmed.includes(confirmation(poll, option)))) return c.html(confirmRemovalPage(poll, currentYear(), draft, removals))
-    storage.changePoll(poll.id, draft)
+    storage.changePoll(poll.id, { ...draft, place })
     return c.redirect(`/polls/${poll.id}`, 303)
   })
 
