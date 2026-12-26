@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import type { AddressInfo } from 'node:net'
 import { it, type TestContext } from 'node:test'
 import { serve } from '@hono/node-server'
@@ -56,8 +57,20 @@ it('takes a Poll from the calendar to its Final Option on phones', { timeout: 60
   await organizer.getByRole('group', { name: 'Sat 14 March', exact: true }).getByLabel('Note').fill('brunch')
   await organizer.getByRole('group', { name: 'Sun 15 March', exact: true }).getByRole('button', { name: 'Remove' }).tap()
   await organizer.getByRole('button', { name: 'Create poll' }).tap()
+
+  // They copy the message for the chat. When the browser refuses, the page shows it instead.
+  await organizer.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await organizer.getByRole('button', { name: 'Copy message' }).tap()
+  await expect(organizer.getByRole('status')).toHaveText('Message copied.')
+  const link = new URL(organizer.url().replace(/\/ready$/, '')).href
+  const message = `Winter walk\nWhich days work for you?\n${link}`
+  assert.equal(await organizer.evaluate('navigator.clipboard.readText()'), message)
   await organizer.getByRole('link', { name: 'Open the poll' }).tap()
   await expect(organizer.getByRole('heading', { name: 'Winter walk' })).toBeVisible()
+  await organizer.evaluate("navigator.clipboard.writeText = () => Promise.reject(new Error('refused')); undefined")
+  await organizer.getByRole('button', { name: 'Copy message' }).tap()
+  await expect(organizer.getByRole('status')).toContainText('copy it yourself')
+  assert.equal(await organizer.locator('#uncopied-message').innerText(), message)
 
   // A friend votes, and the bands already count along while they answer.
   await friend.goto(new URL(organizer.url()).pathname)

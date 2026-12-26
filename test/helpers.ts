@@ -242,7 +242,7 @@ export function editFields({ title, description, options, others }: EditEntry): 
   ]
 }
 
-function unescape(text: string): string {
+export function unescape(text: string): string {
   return text.replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
 }
 

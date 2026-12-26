@@ -100,7 +100,7 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
   app.get('/polls/:id/ready', async (c) => {
     if (!(await organizer.isSignedIn(c))) return c.redirect('/', 303)
     const poll = storage.findPoll(c.req.param('id'))
-    return poll ? c.html(pollReadyPage(poll)) : c.html(missingPollPage(), 404)
+    return poll ? c.html(pollReadyPage(poll, currentYear())) : c.html(missingPollPage(), 404)
   })
 
   app.get('/polls/:id', async (c) => {

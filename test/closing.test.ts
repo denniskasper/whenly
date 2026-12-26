@@ -103,9 +103,9 @@ describe('managing a Poll', () => {
     const check = async (state: string, offered: RegExp) => {
       const page = await textOf(organizer.get(path))
       assert.match(page, /<h2>Manage poll<\/h2>/, state)
-      assert.match(page, /Copy link/, state)
+      assert.match(page, /Copy message/, state)
       assert.match(page, offered, state)
-      assert.doesNotMatch(await textOf(new Browser(app).get(path)), /Manage poll|Copy link|Close poll|Reopen poll/, state)
+      assert.doesNotMatch(await textOf(new Browser(app).get(path)), /Manage poll|Copy message|Close poll|Reopen poll/, state)
     }
 
     await check('open', /Close poll/)
