@@ -48,6 +48,10 @@ export type Poll = Omit<PollDraft, 'options'> & {
 export type PollSummary = Pick<Poll, 'id' | 'title'> & {
   optionCount: number
   voteCount: number
+  /** The Unseen Votes that are new. */
+  newVoteCount: number
+  /** The Unseen Votes that are changed. */
+  changedVoteCount: number
   finalOption: Option | undefined
 }
 

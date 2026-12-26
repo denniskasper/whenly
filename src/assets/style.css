@@ -235,6 +235,10 @@ a.band:focus-visible {
 .band p {
   margin: 0.125rem 0 0;
 }
+.unseen {
+  color: var(--action);
+  font-weight: 600;
+}
 .band input {
   margin-top: 0.625rem;
 }

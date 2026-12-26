@@ -114,6 +114,7 @@ describe('deleting a Poll', () => {
     await vote('Kim', 'yes', 'no', 'yes')
     const kept = await organizer.createPoll({ title: 'Summer swim' })
     await new Browser(app).vote(kept, 'Kim', ['yes', 'no'])
+    await organizer.get(kept)
 
     const { page, confirm } = await organizer.openPollDeletion(path)
     assert.match(page, /<h1>Delete “Winter walk”\?<\/h1>/)

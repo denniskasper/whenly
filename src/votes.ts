@@ -13,10 +13,15 @@ export type VoteDraft = {
   answers: Map<number, Answer>
 }
 
+/** Whether an Unseen Vote was cast or only changed since the Organizer last opened its Poll. */
+export type Unseen = 'new' | 'changed'
+
 export type Vote = VoteDraft & {
   id: number
   /** Of the secret that only the browser that cast the Vote has. */
   secretHash: string
+  /** Missing once the Organizer has seen it. */
+  unseen: Unseen | undefined
 }
 
 /** Two names with the same key count as the same name. */

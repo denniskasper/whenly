@@ -6,7 +6,49 @@ import { join } from 'node:path'
 // eslint-disable-next-line no-restricted-imports
 import { DatabaseSync } from 'node:sqlite'
 import { describe, it } from 'node:test'
-import { Browser, startApp, temporaryDirectory } from './helpers.ts'
+import { bands, Browser, resultsOn, startApp, temporaryDirectory, textOf } from './helpers.ts'
+
+/** A database as Whenly left it before it recorded which Votes are unseen. */
+const BEFORE_UNSEEN_VOTES = `
+  CREATE TABLE poll (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    final_option_id INTEGER REFERENCES option (id)
+  ) STRICT;
+  CREATE TABLE option (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    poll_id TEXT NOT NULL REFERENCES poll (id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    note TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 0
+  ) STRICT;
+  CREATE INDEX option_by_poll ON option (poll_id, day);
+  CREATE TABLE vote (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    poll_id TEXT NOT NULL REFERENCES poll (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL,
+    secret_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    changed_at INTEGER,
+    UNIQUE (poll_id, name_key),
+    UNIQUE (poll_id, secret_hash)
+  ) STRICT;
+  CREATE TABLE answer (
+    vote_id INTEGER NOT NULL REFERENCES vote (id) ON DELETE CASCADE,
+    option_id INTEGER NOT NULL REFERENCES option (id) ON DELETE CASCADE,
+    answer TEXT NOT NULL CHECK (answer IN ('yes', 'no')),
+    PRIMARY KEY (vote_id, option_id)
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX answer_by_option ON answer (option_id);
+  INSERT INTO poll VALUES ('old', 'Winter walk', '', 1, NULL);
+  INSERT INTO option VALUES (1, 'old', '2026-03-14', 'brunch', 0), (2, 'old', '2026-03-15', '', 0);
+  INSERT INTO vote VALUES (1, 'old', 'Kim', 'kim', 'a', 2, NULL), (2, 'old', 'Ben', 'ben', 'b', 3, 4);
+  INSERT INTO answer VALUES (1, 1, 'yes'), (1, 2, 'no'), (2, 1, 'yes'), (2, 2, 'yes');
+  PRAGMA user_version = 6;
+`
 
 describe('database', () => {
   it('is created on start, along with its directory, and can be opened by the next start', async (t) => {
@@ -18,6 +60,24 @@ describe('database', () => {
 
     const second = startApp(t, { databasePath })
     assert.equal((await new Browser(second).get('/health')).status, 200)
+  })
+
+  it('keeps its Polls and Votes when it is upgraded, with every Vote seen', async (t) => {
+    const databasePath = join(temporaryDirectory(t), 'whenly.db')
+    const database = new DatabaseSync(databasePath)
+    database.exec(BEFORE_UNSEEN_VOTES)
+    database.close()
+
+    const organizer = new Browser(startApp(t, { databasePath }))
+    await organizer.signIn()
+    const list = await textOf(organizer.get('/'))
+    assert.match(list, /Winter walk/)
+    assert.match(list, /<p>2 votes, 2 options</)
+
+    const page = await textOf(organizer.get('/polls/old'))
+    assert.deepEqual(bands(page), ['Sat 14 March', 'brunch', 'Sun 15 March'])
+    assert.deepEqual(resultsOn(page).map(({ yes, no }) => [yes, no]), [['2 yes: Kim, Ben', '0 no'], ['1 yes: Ben', '1 no: Kim']])
+    assert.doesNotMatch(page, /Since you last looked/)
   })
 
   it('stops the start when it belongs to a newer Whenly', (t) => {

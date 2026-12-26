@@ -197,6 +197,7 @@ describe('"Your polls"', () => {
   it('shows the Final Option of each Closed Poll', async (t) => {
     const { app, organizer, path, vote } = await startPoll(t)
     await vote('Kim', 'yes', 'no', 'no')
+    await organizer.get(path)
     const listed = async () =>
       [...(await textOf(organizer.get('/'))).matchAll(/<a class="band"[^]*?<\/a>/g)].map(([band]) =>
         [...band.matchAll(/<p>([^<]*)</g)].map(([, text]) => text),
