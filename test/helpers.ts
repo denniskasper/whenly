@@ -21,13 +21,14 @@ export async function textOf(response: Response | Promise<Response>): Promise<st
   return (await response).text()
 }
 
-/** Starts Whenly on a temporary database, with a clock that only moves when told to. */
+/** Starts Whenly on a temporary database, without an internet and with a clock that only moves when told to. */
 export function startApp(t: TestContext, overrides: Partial<AppConfig> = {}) {
   let time = Date.parse('2026-03-01T12:00:00Z')
   const app = createApp({
     password: PASSWORD,
     databasePath: join(temporaryDirectory(t), 'whenly.db'),
     now: () => time,
+    fetch: () => Promise.reject(new TypeError('Tests reach no other servers.')),
     ...overrides,
   })
   t.after(() => app.close())
