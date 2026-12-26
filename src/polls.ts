@@ -79,10 +79,19 @@ export function readPollDraft(fields: FormFields, current?: PollOption[]): PollD
   return {
     title: firstText(fields['title']),
     description: firstText(fields['description']),
-    place: { name: firstText(fields['place']), link: firstText(fields['map-link']) },
+    place: readPlace(fields),
     // The form of a Closed Poll shows no Options, which doesn't mean to remove them all.
     options: current && !(SHOWN_FIELD in fields) ? current : readOptions(fields, current ?? []),
   }
+}
+
+export function readPlace(fields: FormFields): Place {
+  return { name: firstText(fields['place']), link: firstText(fields['map-link']) }
+}
+
+/** Whether the Place could be saved with this name. */
+export function isPlaceName(name: string): boolean {
+  return name !== '' && name.length <= LIMITS.placeNameLength
 }
 
 function readOptions(fields: FormFields, current: PollOption[]): OptionDraft[] {

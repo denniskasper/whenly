@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { describe, it, type TestContext } from 'node:test'
+import type { AppConfig } from '../src/app.ts'
 import { Browser, editEntryOn, editFields, finalSectionOn, startApp, textOf, unescape } from './helpers.ts'
+
+type AppFetch = NonNullable<AppConfig['fetch']>
 
 const LINK = 'https://maps.app.goo.gl/abc123?g_st=ic&x=1'
 
@@ -162,5 +165,151 @@ describe('entering a Place', () => {
     await check()
     await organizer.closePoll(path, 0)
     await check()
+  })
+})
+
+describe('the name of a Place entered only as a link', () => {
+  const SHORT = 'https://maps.app.goo.gl/abc123'
+  const NAMED = 'https://www.google.com/maps/place/Pura+Vida+Almerimar/@36.7,-2.8,15z/data=!4m6'
+
+  /** Starts Whenly with an internet in which each address forwards to another one. */
+  async function startWithForwards(t: TestContext, forwards: Record<string, string>) {
+    const asked: string[] = []
+    const app = startApp(t, {
+      fetch: (address) => {
+        const link = address instanceof Request ? address.url : String(address)
+        asked.push(link)
+        const location = forwards[link]
+        return Promise.resolve(location ? new Response(null, { status: 302, headers: { location } }) : new Response('A page'))
+      },
+    })
+    const organizer = new Browser(app)
+    await organizer.signIn()
+    const shown = async (path: string) => placesOn(await textOf(new Browser(app).get(path)))[0]?.text
+    return { app, organizer, asked, shown }
+  }
+
+  it('is found when the Poll is created, and nobody asks again when it is opened', async (t) => {
+    const { organizer, asked, shown } = await startWithForwards(t, { [SHORT]: NAMED })
+    const path = await organizer.createPoll({ mapLink: SHORT })
+
+    assert.equal(await shown(path), 'Pura Vida Almerimar')
+    assert.deepEqual(asked, [SHORT])
+    assert.equal((await organizer.openEdit(path)).entry.place, 'Pura Vida Almerimar')
+  })
+
+  it('never ends up with another link that replaced a wrong one before saving', async (t) => {
+    const { organizer, shown } = await startWithForwards(t, { [SHORT]: NAMED })
+    const path = await organizer.createPoll()
+
+    const { send } = await organizer.openEdit(path)
+    for (const returned of [await organizer.submitPoll({ title: '', mapLink: SHORT }), await send({ title: '', mapLink: SHORT })]) {
+      assert.equal(returned.status, 422)
+      const { place, mapLink } = editEntryOn(await returned.text())
+      assert.deepEqual([place, mapLink], ['', SHORT])
+    }
+    await organizer.editPoll(path, () => ({ mapLink: SHORT }))
+    assert.equal(await shown(path), 'Pura Vida Almerimar')
+  })
+
+  for (const nameless of ['place/@36.7,-2.8,15z', 'place/?q=place_id:ChIJabc', '?q=loc:36.7,-2.8']) {
+    it(`is not made up from what isn’t one: ${nameless}`, async (t) => {
+      const { organizer, shown } = await startWithForwards(t, {})
+
+      assert.equal(await shown(await organizer.createPoll({ mapLink: `https://www.google.com/maps/${nameless}` })), 'Open map')
+    })
+  }
+
+  it('is found when the Poll is edited, and can be replaced', async (t) => {
+    const { organizer, asked, shown } = await startWithForwards(t, { [SHORT]: NAMED })
+    const path = await organizer.createPoll()
+
+    await organizer.editPoll(path, () => ({ mapLink: SHORT }))
+    assert.equal(await shown(path), 'Pura Vida Almerimar')
+    await organizer.editPoll(path, () => ({ place: 'The beach bar' }))
+    assert.equal(await shown(path), 'The beach bar')
+    assert.deepEqual(asked, [SHORT])
+  })
+
+  const links: [string, string, string][] = [
+    ['a full link', NAMED, 'Pura Vida Almerimar'],
+    ['a link of another country', 'https://www.google.co.uk/maps/place/Caf%C3%A9+%22M%26M%22+%3Cb%3E/', 'Café "M&M" <b>'],
+    ['a search', 'https://www.google.com/maps/search/?api=1&query=Zoo+Berlin', 'Zoo Berlin'],
+    ['a link with an address', 'https://maps.google.com/?q=Zoo+Berlin,+Hardenbergplatz+8', 'Zoo Berlin, Hardenbergplatz 8'],
+    ['a pin with coordinates', 'https://www.google.com/maps/place/36%C2%B042\'18.9%22N+2%C2%B048\'40.5%22W/@36.7,-2.8', 'Open map'],
+    ['coordinates to search for', 'https://www.google.com/maps?q=36.7052,-2.8112', 'Open map'],
+    ['a name that is too long', `https://www.google.com/maps/place/${'x'.repeat(101)}/`, 'Open map'],
+    ['a broken name', 'https://www.google.com/maps/place/%E0%A4%A/', 'Open map'],
+    ['a map without a place', 'https://www.google.com/maps/@36.7,-2.8,15z', 'Open map'],
+    ['another site', 'https://example.com/maps/place/Zoo+Berlin/', 'Open map'],
+    ['a site that looks like Google', 'https://www.google.com.example.com/maps/place/Zoo+Berlin/', 'Open map'],
+  ]
+  for (const [name, link, text] of links) {
+    it(`is read from ${name}, without asking anyone: “${text}”`, async (t) => {
+      const { organizer, asked, shown } = await startWithForwards(t, {})
+
+      assert.equal(await shown(await organizer.createPoll({ mapLink: link })), text)
+      assert.deepEqual(asked, [])
+    })
+  }
+
+  it('is not looked for anywhere but on Google Maps', async (t) => {
+    const inside = 'https://192.168.0.1/maps/place/Router/'
+    const { organizer, asked, shown } = await startWithForwards(t, { [SHORT]: inside, [inside]: NAMED })
+
+    assert.equal(await shown(await organizer.createPoll({ mapLink: SHORT })), 'Open map')
+    assert.deepEqual(asked, [SHORT])
+  })
+
+  it('is given up on when links only forward to each other', async (t) => {
+    const other = 'https://goo.gl/maps/xyz'
+    const { organizer, asked, shown } = await startWithForwards(t, { [SHORT]: other, [other]: SHORT })
+
+    assert.equal(await shown(await organizer.createPoll({ mapLink: SHORT })), 'Open map')
+    assert.ok(asked.length < 10)
+  })
+
+  it('does not keep the Poll from being saved when Google fails or takes too long', async (t) => {
+    const failures: AppFetch[] = [
+      () => Promise.reject(new TypeError('fetch failed')),
+      (_, init) => new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))),
+    ]
+    for (const fetch of failures) {
+      const organizer = new Browser(startApp(t, { fetch }))
+      await organizer.signIn()
+      const start = performance.now()
+      const path = await organizer.createPoll({ mapLink: SHORT })
+
+      assert.ok(performance.now() - start < 4000)
+      assert.deepEqual(placesOn(await textOf(organizer.get(path))), [{ text: 'Open map', link: SHORT }])
+    }
+  })
+
+  it('still notices an Answer that comes in while Whenly waits for it', async (t) => {
+    let answer = () => {}
+    const waiting = new Promise<void>((resolve) => (answer = resolve))
+    let isAsked = () => {}
+    const asked = new Promise<void>((resolve) => (isAsked = resolve))
+    const app = startApp(t, {
+      fetch: async () => {
+        isAsked()
+        await waiting
+        return new Response(null, { status: 302, headers: { location: NAMED } })
+      },
+    })
+    const organizer = new Browser(app)
+    await organizer.signIn()
+    const path = await organizer.createPoll({ options: [['2026-03-14', ''], ['2026-03-15', ''], ['2026-03-16', '']] })
+
+    const edit = organizer.editPoll(path, ({ options }) => ({ mapLink: SHORT, options: options.slice(1) }))
+    await Promise.race([asked, edit])
+    await new Browser(app).vote(path, 'Kim', ['yes', 'yes', 'yes'])
+    answer()
+    const page = await textOf(edit)
+    assert.match(page, /Remove this option\?/)
+
+    // The question carries the link along, so the name is found once more when it is confirmed.
+    assert.equal((await organizer.post(`${path}/edit`, editFields(editEntryOn(page)))).status, 303)
+    assert.equal(placesOn(await textOf(organizer.get(path)))[0]?.text, 'Pura Vida Almerimar')
   })
 })

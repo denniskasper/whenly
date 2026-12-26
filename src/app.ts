@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { findAsset, findInstallFile } from './assets.ts'
 import { calendarFile } from './calendar.ts'
 import { texts } from './form.ts'
+import { findPlaceName } from './maps.ts'
 import { createOrganizer } from './organizer.ts'
 import {
   closePollPage,
@@ -24,7 +25,7 @@ import {
   signInPage,
 } from './pages.ts'
 import { findOwnVote, giveSecret, newSecret } from './participant.ts'
-import { changesOptions, checkEdit, findAnsweredRemovals, findProblems, isOutdated, keepOptions, newPollId, readPollDraft } from './polls.ts'
+import { changesOptions, checkEdit, findAnsweredRemovals, findProblems, isOutdated, isPlaceName, keepOptions, newPollId, readPlace, readPollDraft, type Place } from './polls.ts'
 import { isForgedChange, privateResponses } from './protection.ts'
 import { openStorage } from './storage.ts'
 import { CHANGE_FIELD, findVote, findVoteProblems, FULL_POLL, isFull, readVoteDraft } from './votes.ts'
@@ -38,13 +39,24 @@ export type AppConfig = {
   databasePath: string
   /** The current time in milliseconds since the epoch. */
   now?: () => number
+  /** Reaches other servers. It's only used to find the name of a Place on Google Maps. */
+  fetch?: typeof globalThis.fetch
 }
 
-export function createApp({ password, databasePath, now = Date.now }: AppConfig) {
+export function createApp({ password, databasePath, now = Date.now, fetch = globalThis.fetch }: AppConfig) {
   const organizer = createOrganizer(password, now)
   const storage = openStorage(databasePath)
   const app = new Hono()
   const currentYear = () => new Date(now()).getFullYear()
+
+  /**
+   * Gives a Place that only has a link the name that the link leads to, if there is one. It's for
+   * saving only: in a form that comes back, the name would stay when the link is corrected.
+   */
+  const withFoundName = async (place: Place): Promise<Place> => {
+    const found = place.name === '' && place.link !== '' ? await findPlaceName(place.link, fetch) : undefined
+    return found && isPlaceName(found) ? { ...place, name: found } : place
+  }
 
   app.use(privateResponses)
   app.use(async (c, next) => {
@@ -89,11 +101,12 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
 
   app.post('/polls/new', async (c) => {
     if (!(await organizer.isSignedIn(c))) return c.html(signedOutPage('create the poll again'), 403)
-    const draft = readPollDraft(await c.req.parseBody({ all: true }))
+    const fields = await c.req.parseBody({ all: true })
+    const draft = readPollDraft(fields)
     const problems = findProblems(draft)
     if (problems) return c.html(newPollPage(currentYear(), draft, problems), 422)
     const id = newPollId()
-    storage.addPoll({ id, ...draft }, now())
+    storage.addPoll({ id, ...draft, place: await withFoundName(draft.place) }, now())
     return c.redirect(`/polls/${id}/ready`, 303)
   })
 
@@ -170,6 +183,7 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
   app.post('/polls/:id/edit', async (c) => {
     if (!(await organizer.isSignedIn(c))) return c.html(signedOutPage('edit the poll again'), 403)
     const fields = await c.req.parseBody({ all: true })
+    const place = await withFoundName(readPlace(fields))
     // From here on nothing waits, so no Answer can come in between checking and saving.
     const poll = storage.findPoll(c.req.param('id'))
     if (!poll) return c.html(missingPollPage(), 404)
@@ -188,7 +202,7 @@ export function createApp({ password, databasePath, now = Date.now }: AppConfig)
     if (problems) return c.html(editPollPage(poll, currentYear(), draft, problems), 422)
     const confirmed = texts(fields[CONFIRMED_FIELD])
     if (removals.some((option) => !confirmed.includes(confirmation(poll, option)))) return c.html(confirmRemovalPage(poll, currentYear(), draft, removals))
-    storage.changePoll(poll.id, draft)
+    storage.changePoll(poll.id, { ...draft, place })
     return c.redirect(`/polls/${poll.id}`, 303)
   })
 
