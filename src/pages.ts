@@ -12,6 +12,8 @@ type PageParts = {
   /** Friends are never asked to install Whenly, so their pages don't mention that it can be. */
   isInstallable: boolean
   scripts?: string[]
+  /** The address of Whenly itself, on pages whose link is shared. Chat previews need it to find the picture. */
+  origin?: string | undefined
 }
 
 /** A page that only the Organizer needs, so it can also be installed from there. */
@@ -20,7 +22,7 @@ function organizerPage(body: Html, ...scripts: string[]): Html {
 }
 
 /** The title is always just "Whenly", because chat previews read it. */
-function page(body: Html, { isInstallable, scripts = [] }: PageParts): Html {
+function page(body: Html, { isInstallable, scripts = [], origin }: PageParts): Html {
   return html`<!doctype html>
 <html lang="en">
 <head>
@@ -29,6 +31,7 @@ function page(body: Html, { isInstallable, scripts = [] }: PageParts): Html {
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#132019">
 <meta property="og:title" content="Whenly">
+${origin ? html`<meta property="og:image" content="${origin}${installPath('icon-maskable-512.png')}">` : ''}
 <title>Whenly</title>
 <link rel="icon" href="${assetPath('icon.svg')}">
 ${isInstallable ? installation() : ''}
@@ -299,7 +302,7 @@ function chatText({ title, finalOption }: Poll, currentYear: number): string {
 
 const EMPTY_VOTE: VoteDraft = { name: '', answers: new Map() }
 
-type Viewer = {
+type Viewer = Pick<PageParts, 'origin'> & {
   isOrganizer: boolean
 }
 
@@ -312,7 +315,7 @@ type VoteForm = Viewer & {
 }
 
 /** The Poll with the form to cast a Vote or change one's own. */
-export function pollPage(poll: Poll, currentYear: number, { isOrganizer, ownVote, draft = ownVote ?? EMPTY_VOTE, problems }: VoteForm): Html {
+export function pollPage(poll: Poll, currentYear: number, { isOrganizer, origin, ownVote, draft = ownVote ?? EMPTY_VOTE, problems }: VoteForm): Html {
   // Someone who hasn't voted yet only hears about missing Answers after trying to save.
   const unanswered = problems?.isIncomplete || ownVote ? describeUnanswered(poll.options.map(({ id }) => draft.answers.has(id))) : []
   return page(
@@ -332,7 +335,7 @@ ${generalProblem(problems?.general)}
 <button class="primary">${ownVote ? 'Save changes' : 'Save vote'}</button>
 </form>
 ${isOrganizer ? managePoll(poll, currentYear) : ''}`,
-    { isInstallable: isOrganizer, scripts: ['vote.js', ...managePollScripts(isOrganizer)] },
+    { isInstallable: isOrganizer, origin, scripts: ['vote.js', ...managePollScripts(isOrganizer)] },
   )
 }
 
@@ -363,7 +366,7 @@ type Results = Viewer & {
 }
 
 /** The Poll without its form, for a browser that can't vote in it. */
-export function resultsPage(poll: Poll, currentYear: number, { isOrganizer, notice, problem }: Results): Html {
+export function resultsPage(poll: Poll, currentYear: number, { isOrganizer, origin, notice, problem }: Results): Html {
   return page(
     html`${isOrganizer ? BACK_TO_POLLS : ''}
 ${pollIntroduction(poll, currentYear)}
@@ -372,7 +375,7 @@ ${notice ? html`<p class="notice" role="status">${notice}</p>` : ''}
 ${generalProblem(problem)}
 ${optionBands(poll, currentYear)}
 ${isOrganizer ? managePoll(poll, currentYear) : ''}`,
-    { isInstallable: isOrganizer, scripts: managePollScripts(isOrganizer) },
+    { isInstallable: isOrganizer, origin, scripts: managePollScripts(isOrganizer) },
   )
 }
 
