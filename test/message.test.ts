@@ -57,7 +57,7 @@ describe('the message for the chat', () => {
     await organizer.closePoll(path, 0)
     const page = await textOf(organizer.get(path))
     assert.deepEqual(messageOn(page), [title, `Sat 14 March, ${note}`, path])
-    assert.doesNotMatch(page, /<b>|<script>/)
+    for (const entered of [title, note]) assert.ok(!page.includes(entered), 'the page holds it only escaped')
   })
 
   it('is offered only to the Organizer', async (t) => {
