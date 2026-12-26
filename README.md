@@ -70,7 +70,7 @@ Whenly's data is in the service's `data` volume and survives deployments. Compos
 
 ## Publish a release
 
-Every merge to `main` goes live, whether it's released or not. A pull request named "chore(main): release …" collects what changed since the last release and works out the next version from the commit types. Merge it to publish the release on GitHub. The version is at the bottom of "Your polls".
+Every merge to `main` goes live, whether it's released or not. A pull request named "chore(main): release …" collects what changed since the last release and works out the next version from the commit types. Merge it to publish the release on GitHub. The version is at the bottom of the sign-in page and "Your polls".
 
 This needs one GitHub setting: under **Settings → Actions → General**, allow GitHub Actions to create and approve pull requests.
 

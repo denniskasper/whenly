@@ -14,4 +14,4 @@ The Organizer decides when to publish a Release. The live site doesn't wait for 
 - The live site can be ahead of the Version it shows. The open release pull request lists what is live but not yet released.
 - Commit types decide the Version, so a wrong `feat`, `fix` or `!` gives a wrong number. Commit subjects also become public release notes.
 - Before 1.0.0, a change that would move the first part moves the middle one instead. 1.0.0 is released on purpose, once Whenly works on real phones and has been used for a real plan with friends.
-- The Version is shown only to the Organizer. Friends don't need it, and strangers shouldn't learn which one is running.
+- The Version is shown on the sign-in page and with "Your polls", so the Organizer can check what is running without signing in. Strangers who open the front page can read it too, which is accepted because it only names a public Release. Friends' pages don't show it, because they don't need it.

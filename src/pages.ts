@@ -81,6 +81,8 @@ ${IPHONE_SCREENS.map(([width, height, ratio]) => html`<link rel="apple-touch-sta
 `)}`
 }
 
+const VERSION_LINE = html`<p class="version">Whenly ${version}</p>`
+
 export function signInPage(problem?: string): Html {
   return organizerPage(html`<h1>Whenly</h1>
 <form method="post" action="/sign-in">
@@ -88,7 +90,8 @@ export function signInPage(problem?: string): Html {
 <input id="password" name="password" type="password" autocomplete="current-password" required${invalid('problem', problem)}>
 ${problemText('problem', problem)}
 <button class="primary">Sign in</button>
-</form>`)
+</form>
+${VERSION_LINE}`)
 }
 
 export function pollsPage(polls: PollSummary[], currentYear: number): Html {
@@ -100,7 +103,7 @@ ${polls.length > 0 ? polls.map((poll) => pollBand(poll, currentYear)) : html`<p 
 <form method="post" action="/sign-out">
 <button class="quiet">Sign out</button>
 </form>
-<p class="version">Whenly ${version}</p>`)
+${VERSION_LINE}`)
 }
 
 function pollBand({ id, title, optionCount, voteCount, newVoteCount, changedVoteCount, finalOption }: PollSummary, currentYear: number): Html {
