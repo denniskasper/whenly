@@ -6,6 +6,9 @@ const DAY = 24 * 60 * 60 * 1000
 /** How long a line may be, without its line break (RFC 5545, section 3.1). */
 const LONGEST_LINE_BYTES = 75
 
+/** Google answers a longer link with an error when someone isn't signed in: 4,900 characters failed, 3,700 worked. */
+const LONGEST_LINK = 3500
+
 /**
  * The Final Option of a Poll as an iCalendar file (RFC 5545). Calendars are often synced or
  * shared, so it says nothing about the Votes and doesn't lead back to the Poll.
@@ -46,18 +49,35 @@ export function googleCalendarLink({ title, description, place }: Poll, finalOpt
   const start = compact(startTime ? `${day}T${startTime}:00` : day)
   // Google needs an end. Nobody said how long it lasts, so with a Start Time it ends right then.
   const end = startTime ? start : compact(dayAfter(day))
-  const details = describeEntry(description, place)
-  const query = new URLSearchParams({
-    action: 'TEMPLATE',
-    text: nameEntry(title, finalOption),
-    dates: `${start}/${end}`,
-    // Not busy, for the same reason as in the file.
-    crm: 'AVAILABLE',
-    ...(place.name ? { location: place.name } : {}),
-    ...(details ? { details } : {}),
-  })
-  // Of Google's addresses, only "render" also fills in the entry in the Android app.
-  return `https://calendar.google.com/calendar/render?${query.toString()}`
+  const linkWith = (details: string) => {
+    const query = new URLSearchParams({
+      action: 'TEMPLATE',
+      text: nameEntry(title, finalOption),
+      dates: `${start}/${end}`,
+      // Not busy, for the same reason as in the file.
+      crm: 'AVAILABLE',
+      ...(place.name ? { location: place.name } : {}),
+      ...(details ? { details } : {}),
+    })
+    // Of Google's addresses, only "render" is reported to also fill in the entry in the Android app.
+    return `https://calendar.google.com/calendar/render?${query.toString()}`
+  }
+  const link = linkWith(describeEntry(description, place))
+  if (link.length <= LONGEST_LINK) return link
+  const room = LONGEST_LINK - linkWith(describeEntry('…', place)).length
+  return linkWith(describeEntry(`${shorten(description, room)}…`, place))
+}
+
+/** As much of the text as fits into this many characters of a link, without splitting a character. */
+function shorten(text: string, room: number): string {
+  let shortened = ''
+  let length = 0
+  for (const character of text) {
+    length += new URLSearchParams({ '': character }).toString().length - '='.length
+    if (length > room) break
+    shortened += character
+  }
+  return shortened
 }
 
 function nameEntry(title: string, { note }: PollOption): string {

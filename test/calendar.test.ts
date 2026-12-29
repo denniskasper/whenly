@@ -258,6 +258,22 @@ describe('"Add to calendar" on Android', () => {
     assert.deepEqual(entry, { action: 'TEMPLATE', text: 'Winter walk', dates: '20260314T191500/20260314T191500', crm: 'AVAILABLE' })
   })
 
+  it('shortens a description that makes the link too long for Google, and keeps the map link', async (t) => {
+    const mapLink = 'https://maps.app.goo.gl/a'
+    for (const character of ['я', '茶', '🎄']) {
+      const description = character.repeat(1000 / character.length)
+      const entry = await googleEntryFor(t, { title: 'Tea', description, mapLink })
+
+      // Signed out, Google refused a link of 4,900 characters and took one of 3,700.
+      assert.ok(new URLSearchParams(entry).toString().length <= 3600)
+      const [shortened = '', link] = entry['details']?.split('\n') ?? []
+      assert.match(shortened, new RegExp(`^(?:${character}){200,}…$`, 'u'))
+      assert.equal(link, mapLink)
+    }
+    const description = 'a'.repeat(1000)
+    assert.equal((await googleEntryFor(t, { title: 'Tea', description }))['details'], description)
+  })
+
   it('still offers the calendar file for other calendar apps', async (t) => {
     const { app, organizer, path } = await startPoll(t)
     await organizer.closePoll(path, 0)
