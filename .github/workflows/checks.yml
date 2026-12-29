@@ -36,7 +36,9 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      # Without --with-deps: GitHub's image already has the libraries, and Ubuntu's server can take
+      # longer than this job may to send fonts that no page needs.
+      - run: pnpm exec playwright install --only-shell chromium
       - run: pnpm test:browser
 
   image:
