@@ -426,6 +426,10 @@ fieldset input:focus-visible + span {
 .final .secondary {
   margin-top: 1rem;
 }
+.final .quiet {
+  display: flex;
+  justify-content: center;
+}
 h1 + .problem,
 .final + .problem {
   margin-top: 1rem;

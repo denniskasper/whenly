@@ -64,13 +64,16 @@ export class Browser {
   readonly #app: App
   readonly #cookies = new Map<string, Cookie>()
 
-  constructor(app: App) {
+  readonly #userAgent: string | undefined
+
+  constructor(app: App, { userAgent }: { userAgent?: string | undefined } = {}) {
     this.#app = app
+    this.#userAgent = userAgent
   }
 
   /** The same browser, with its cookies, talking to another run of the app. */
   visiting(app: App): Browser {
-    const browser = new Browser(app)
+    const browser = new Browser(app, { userAgent: this.#userAgent })
     for (const [key, cookie] of this.#cookies) browser.#cookies.set(key, cookie)
     return browser
   }
@@ -185,6 +188,7 @@ export class Browser {
 
   async #send(path: string, init: RequestInit): Promise<Response> {
     const headers = new Headers(init.headers)
+    if (this.#userAgent) headers.set('user-agent', this.#userAgent)
     const cookies = [...this.#cookies.values()].filter((cookie) => isWithin(path, cookie.path))
     if (cookies.length > 0) headers.set('cookie', cookies.map(({ name, value }) => `${name}=${value}`).join('; '))
     const response = await this.#app.fetch(new Request(ORIGIN + path, { ...init, headers }))
@@ -313,6 +317,11 @@ export function finalSectionOn(page: string): string | undefined {
 /** Where "Add to calendar" on a Poll page leads. */
 export function calendarLinkOn(page: string): string | undefined {
   return /<a [^>]*href="([^"]*)"[^>]*>Add to calendar</.exec(page)?.[1]
+}
+
+/** Where the link to the calendar file leads that stands below "Add to calendar" on Android. */
+export function calendarFileLinkOn(page: string): string | undefined {
+  return /<a [^>]*href="([^"]*)"[^>]*>Download calendar file</.exec(page)?.[1]
 }
 
 /** What the bands of a Poll page say, in order. */

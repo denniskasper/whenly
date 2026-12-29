@@ -2,6 +2,7 @@ import { html } from 'hono/html'
 import { assetPath, installPath } from './assets.ts'
 import { formatDay, isDay } from './assets/dates.js'
 import { describeResults, describeUnanswered } from './assets/results.js'
+import { googleCalendarLink } from './calendar.ts'
 import { isAnswered, namesBehind, SHOWN_FIELD, shownOptions, START_TIMES, type Option, type OptionDraft, type Place, type Poll, type PollDraft, type PollOption, type PollProblems, type PollSummary } from './polls.ts'
 import { version } from './version.ts'
 import { answerField, answersByOption, CHANGE_FIELD, type Answer, type Unseen, type Vote, type VoteDraft, type VoteProblems } from './votes.ts'
@@ -397,6 +398,7 @@ function unseenNotice({ votes }: Poll): Html | '' {
 }
 
 type Results = Viewer & {
+  isOnAndroid: boolean
   /** Why this browser can't vote. */
   notice?: string
   /** Why what it sent wasn't saved. */
@@ -404,10 +406,10 @@ type Results = Viewer & {
 }
 
 /** The Poll without its form, for a browser that can't vote in it. */
-export function resultsPage(poll: Poll, currentYear: number, { isOrganizer, origin, notice, problem }: Results): Html {
+export function resultsPage(poll: Poll, currentYear: number, { isOrganizer, isOnAndroid, origin, notice, problem }: Results): Html {
   return page(
     html`${isOrganizer ? BACK_TO_POLLS : ''}
-${pollIntroduction(poll, currentYear)}
+${pollIntroduction(poll, currentYear, isOnAndroid)}
 ${isOrganizer && !problem ? unseenNotice(poll) : ''}
 ${notice ? html`<p class="notice" role="status">${notice}</p>` : ''}
 ${generalProblem(problem)}
@@ -510,7 +512,8 @@ function placeLine({ name, link }: Place): Html | '' {
   return html`<p class="place">${link ? html`<a href="${link}" target="_blank" rel="noreferrer">${name || 'Open map'}</a>` : name}</p>`
 }
 
-function pollIntroduction({ id, title, description, place, finalOption }: Poll, currentYear: number): Html {
+function pollIntroduction(poll: Poll, currentYear: number, isOnAndroid = false): Html {
+  const { title, description, place, finalOption } = poll
   return html`<h1>${title}</h1>
 ${description ? html`<p class="lede description">${description}</p>` : ''}
 ${finalOption ? html`<div class="final">
@@ -518,8 +521,16 @@ ${finalOption ? html`<div class="final">
 <h2>${formatDay(finalOption.day, currentYear)}</h2>
 ${detailsLine(finalOption)}
 ${placeLine(place)}
-<a class="secondary" href="/polls/${id}/calendar.ics">Add to calendar</a>
+${calendarLinks(poll, finalOption, isOnAndroid)}
 </div>` : placeLine(place)}`
+}
+
+/** Android only downloads a calendar file, while iPhones and most computers offer to add its entry. */
+function calendarLinks(poll: Poll, finalOption: PollOption, isOnAndroid: boolean): Html {
+  const file = `/polls/${poll.id}/calendar.ics`
+  if (!isOnAndroid) return html`<a class="secondary" href="${file}">Add to calendar</a>`
+  return html`<a class="secondary" href="${googleCalendarLink(poll, finalOption)}">Add to calendar</a>
+<a class="quiet" href="${file}">Download calendar file</a>`
 }
 
 /** Every Option with its result, followed by whatever else belongs in its band. */

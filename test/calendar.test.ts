@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it, type TestContext } from 'node:test'
-import { Browser, calendarLinkOn, finalSectionOn, SECOND, startApp, startPoll, textOf } from './helpers.ts'
+import { Browser, calendarFileLinkOn, calendarLinkOn, finalSectionOn, SECOND, startApp, startPoll, textOf } from './helpers.ts'
 
 type Property = [name: string, value: string]
 
@@ -212,4 +212,97 @@ describe('the calendar entry', () => {
     await organizer.closePoll(other, 0)
     assert.equal(new Set([first, await identifier(path), await identifier(other)]).size, 3)
   })
+})
+
+const ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36'
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1'
+const COMPUTER = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'
+
+/** Creates a Poll, closes it with its first Option and returns what "Add to calendar" on Android hands to Google. */
+async function googleEntryFor(t: TestContext, entry: Parameters<Browser['createPoll']>[0]) {
+  const organizer = new Browser(startApp(t), { userAgent: ANDROID })
+  await organizer.signIn()
+  const path = await organizer.createPoll(entry)
+  await organizer.closePoll(path, 0)
+  const link = calendarLinkOn(await textOf(organizer.get(path)))
+  assert.ok(link)
+  const { origin, pathname, searchParams } = new URL(link.replaceAll('&amp;', '&'))
+  assert.equal(origin + pathname, 'https://calendar.google.com/calendar/render')
+  return Object.fromEntries(searchParams)
+}
+
+describe('"Add to calendar" on Android', () => {
+  it('opens Google Calendar with the whole entry, but nothing about the Poll or its Votes', async (t) => {
+    const entry = await googleEntryFor(t, {
+      title: 'Tea & cake',
+      description: 'Bring tea',
+      place: 'Zoo, Berlin',
+      mapLink: 'https://maps.app.goo.gl/a?x=1&y=2',
+      options: [['2026-03-31', 'dinner'], ['2026-04-02', '']],
+    })
+
+    // The whole link, so names, Answers and the Poll's own link can't be in it.
+    assert.deepEqual(entry, {
+      action: 'TEMPLATE',
+      text: 'Tea & cake, dinner',
+      dates: '20260331/20260401',
+      crm: 'AVAILABLE',
+      location: 'Zoo, Berlin',
+      details: 'Bring tea\nhttps://maps.app.goo.gl/a?x=1&y=2',
+    })
+  })
+
+  it('begins and ends at the Start Time, and leaves out what the Poll does not have', async (t) => {
+    const entry = await googleEntryFor(t, { title: 'Winter walk', options: [['2026-03-14', '', '19:15'], ['2026-03-15', '']] })
+
+    assert.deepEqual(entry, { action: 'TEMPLATE', text: 'Winter walk', dates: '20260314T191500/20260314T191500', crm: 'AVAILABLE' })
+  })
+
+  it('shortens a description that makes the link too long for Google, and keeps the map link', async (t) => {
+    const mapLink = 'https://maps.app.goo.gl/a'
+    for (const character of ['я', '茶', '🎄']) {
+      const description = character.repeat(1000 / character.length)
+      const entry = await googleEntryFor(t, { title: 'Tea', description, mapLink })
+
+      // Signed out, Google refused a link of 4,900 characters and took one of 3,700.
+      assert.ok(new URLSearchParams(entry).toString().length <= 3600)
+      const [shortened = '', link] = entry['details']?.split('\n') ?? []
+      assert.match(shortened, new RegExp(`^(?:${character}){200,}…$`, 'u'))
+      assert.equal(link, mapLink)
+    }
+    const description = 'a'.repeat(1000)
+    assert.equal((await googleEntryFor(t, { title: 'Tea', description }))['details'], description)
+  })
+
+  it('still offers the calendar file for other calendar apps', async (t) => {
+    const { app, organizer, path } = await startPoll(t)
+    await organizer.closePoll(path, 0)
+    const friend = new Browser(app, { userAgent: ANDROID })
+
+    const link = calendarFileLinkOn(finalSectionOn(await textOf(friend.get(path))) ?? '')
+    assert.ok(link)
+    assert.equal((await friend.get(link)).headers.get('content-type'), 'text/calendar; charset=utf-8')
+  })
+
+  it('is also there when a Vote comes too late', async (t) => {
+    const { app, organizer, path } = await startPoll(t)
+    const friend = new Browser(app, { userAgent: ANDROID })
+    const send = await friend.openPoll(path)
+    await organizer.closePoll(path, 0)
+
+    const response = await send('Kim', ['yes', 'yes'])
+    assert.equal(response.status, 409)
+    assert.match(calendarLinkOn(await response.text()) ?? '', /^https:\/\/calendar\.google\.com\//)
+  })
+
+  for (const [device, userAgent] of [['an iPhone', IPHONE], ['a computer', COMPUTER], ['an unknown browser', undefined]] as const) {
+    it(`leads straight to the calendar file on ${device} instead`, async (t) => {
+      const { app, organizer, path } = await startPoll(t)
+      await organizer.closePoll(path, 0)
+
+      const page = await textOf(new Browser(app, { userAgent }).get(path))
+      assert.equal(calendarLinkOn(page), `${path}/calendar.ics`)
+      assert.equal(calendarFileLinkOn(page), undefined)
+    })
+  }
 })
