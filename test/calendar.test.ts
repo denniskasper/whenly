@@ -79,12 +79,16 @@ describe('"Add to calendar"', () => {
     assert.match(await wrong.text(), /This poll doesn’t exist/)
   })
 
-  it('names the file without revealing the title', async (t) => {
-    const { organizer, path } = await startPoll(t)
+  it('names the file differently every time, without revealing the title', async (t) => {
+    const { app, organizer, path } = await startPoll(t)
     await organizer.closePoll(path, 0)
+    const disposition = async () => (await organizer.addToCalendar(path)).headers.get('content-disposition') ?? ''
 
-    const { headers } = await organizer.addToCalendar(path)
-    assert.equal(headers.get('content-disposition'), 'inline; filename="whenly.ics"')
+    const first = await disposition()
+    app.advance(SECOND)
+    const second = await disposition()
+    for (const value of [first, second]) assert.match(value, /^inline; filename="whenly-\d+\.ics"$/)
+    assert.notEqual(first, second)
   })
 })
 
