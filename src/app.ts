@@ -170,7 +170,8 @@ export function createApp({ password, databasePath, now = Date.now, fetch = glob
     return c.body(calendarFile(poll, poll.finalOption, now()), 200, {
       'Content-Type': 'text/calendar; charset=utf-8',
       // Not an attachment: iPhones then save the file instead of offering to add the entry.
-      'Content-Disposition': 'inline; filename="whenly.ics"',
+      // A new name every time, because phones ask before downloading a name they already have.
+      'Content-Disposition': `inline; filename="whenly-${now()}.ics"`,
     })
   })
 
