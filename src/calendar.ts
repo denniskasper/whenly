@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Poll, PollOption } from './polls.ts'
+import type { Place, Poll, PollOption } from './polls.ts'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -11,9 +11,8 @@ const LONGEST_LINE_BYTES = 75
  * shared, so it says nothing about the Votes and doesn't lead back to the Poll.
  */
 export function calendarFile({ id, title, description, place }: Poll, finalOption: PollOption, now: number): string {
-  const { day, startTime, note } = finalOption
-  // Calendars search for a location by its name, which can miss the spot that the link leads to.
-  const details = [description, place.link].filter(Boolean).join('\n')
+  const { day, startTime } = finalOption
+  const details = describeEntry(description, place)
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -28,13 +27,46 @@ export function calendarFile({ id, title, description, place }: Poll, finalOptio
       : [`DTSTART;VALUE=DATE:${compact(day)}`, `DTEND;VALUE=DATE:${compact(dayAfter(day))}`]),
     // Otherwise calendars show the whole day as busy when there is no Start Time, even for a dinner.
     'TRANSP:TRANSPARENT',
-    `SUMMARY:${escapeText(note ? `${title}, ${note}` : title)}`,
+    `SUMMARY:${escapeText(nameEntry(title, finalOption))}`,
     ...(place.name ? [`LOCATION:${escapeText(place.name)}`] : []),
     ...(details ? [`DESCRIPTION:${escapeText(details)}`] : []),
     'END:VEVENT',
     'END:VCALENDAR',
   ]
   return lines.map((line) => `${fold(line)}\r\n`).join('')
+}
+
+/**
+ * Opens Google Calendar with the Final Option filled in, ready to save. Like the file, it says
+ * nothing about the Votes and doesn't lead back to the Poll. Google doesn't document these links,
+ * but https://github.com/InteractionDesignFoundation/add-event-to-calendar-docs does.
+ */
+export function googleCalendarLink({ title, description, place }: Poll, finalOption: PollOption): string {
+  const { day, startTime } = finalOption
+  const start = compact(startTime ? `${day}T${startTime}:00` : day)
+  // Google needs an end. Nobody said how long it lasts, so with a Start Time it ends right then.
+  const end = startTime ? start : compact(dayAfter(day))
+  const details = describeEntry(description, place)
+  const query = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: nameEntry(title, finalOption),
+    dates: `${start}/${end}`,
+    // Not busy, for the same reason as in the file.
+    crm: 'AVAILABLE',
+    ...(place.name ? { location: place.name } : {}),
+    ...(details ? { details } : {}),
+  })
+  // Of Google's addresses, only "render" also fills in the entry in the Android app.
+  return `https://calendar.google.com/calendar/render?${query.toString()}`
+}
+
+function nameEntry(title: string, { note }: PollOption): string {
+  return note ? `${title}, ${note}` : title
+}
+
+/** Has the link too: calendars search for a location by its name, which can miss the spot it leads to. */
+function describeEntry(description: string, place: Place): string {
+  return [description, place.link].filter(Boolean).join('\n')
 }
 
 /** Always the same for an Option. It's a hash, because the Poll's id would reveal its link. */

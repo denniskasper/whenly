@@ -1,4 +1,4 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { findAsset, findInstallFile } from './assets.ts'
 import { calendarFile } from './calendar.ts'
@@ -32,6 +32,11 @@ import { CHANGE_FIELD, findVote, findVoteProblems, FULL_POLL, isFull, readVoteDr
 
 /** Leaves ample room for the largest Poll form. */
 const LARGEST_BODY_BYTES = 100_000
+
+/** Browsers that show the desktop site don't say so, and are treated like a computer. */
+function isOnAndroid(c: Context): boolean {
+  return /\bAndroid\b/.test(c.req.header('user-agent') ?? '')
+}
 
 export type AppConfig = {
   /** The Organizer's password. */
@@ -123,7 +128,7 @@ export function createApp({ password, databasePath, now = Date.now, fetch = glob
     // Nothing waited since reading the Poll, so these are exactly the Votes that the page shows.
     if (isOrganizer) storage.markVotesSeen(poll.id)
     // Messengers only reach Whenly over HTTPS, which usually ends at a proxy that passes on the host.
-    const viewer = { isOrganizer, origin: `https://${new URL(c.req.url).host}` }
+    const viewer = { isOrganizer, isOnAndroid: isOnAndroid(c), origin: `https://${new URL(c.req.url).host}` }
     if (poll.finalOption) return c.html(resultsPage(poll, currentYear(), viewer))
     const ownVote = findOwnVote(c, poll)
     if (ownVote) return c.html(pollPage(poll, currentYear(), { ...viewer, ownVote }))
@@ -139,7 +144,7 @@ export function createApp({ password, databasePath, now = Date.now, fetch = glob
     const ownVote = findOwnVote(c, poll)
     if (poll.finalOption) {
       const unsaved = ownVote ? 'your changes weren’t saved. Your earlier vote still counts.' : 'your vote wasn’t saved.'
-      return c.html(resultsPage(poll, currentYear(), { isOrganizer, problem: `This poll was closed in the meantime, so ${unsaved}` }), 409)
+      return c.html(resultsPage(poll, currentYear(), { isOrganizer, isOnAndroid: isOnAndroid(c), problem: `This poll was closed in the meantime, so ${unsaved}` }), 409)
     }
     const draft = readVoteDraft(fields, poll.options)
     if (ownVote && !(CHANGE_FIELD in fields)) {
@@ -223,7 +228,7 @@ export function createApp({ password, databasePath, now = Date.now, fetch = glob
     // From a page opened before closing. Choosing the same Option again is just a double tap.
     if (poll.finalOption && poll.finalOption !== chosen) {
       const problem = 'This poll was already closed. To choose another option, reopen it first.'
-      return c.html(resultsPage(poll, currentYear(), { isOrganizer: true, problem }), 409)
+      return c.html(resultsPage(poll, currentYear(), { isOrganizer: true, isOnAndroid: isOnAndroid(c), problem }), 409)
     }
     if (!chosen) return c.html(closePollPage(poll, currentYear(), 'That option is no longer in this poll. Choose another one.'), 422)
     storage.closePoll(poll.id, chosen.id)
